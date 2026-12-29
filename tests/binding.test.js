@@ -43,11 +43,12 @@ test("runtime Workers • encaminha pelo binding, filtra erros e impede redireci
     pwa: "https://app.example.org",
     token: token(),
   };
+  const target = { ...extra };
   let readerServer = extra.server;
   const calls = [];
   async function outbound(request) {
     const url = new URL(request.url);
-    if (url.origin === extra.pwa && url.pathname === "/reader.json") {
+    if (url.origin === target.pwa && url.pathname === "/reader.json") {
       if (request.headers.has("authorization") || request.headers.has("cookie"))
         return new Response(null, { status: 403 });
       return Response.json(
@@ -55,10 +56,10 @@ test("runtime Workers • encaminha pelo binding, filtra erros e impede redireci
         { headers: { "X-Private-Topic-Server": readerServer } },
       );
     }
-    if (url.origin !== extra.server) return certs(request.url);
+    if (url.origin !== target.server) return certs(request.url);
     calls.push(url.pathname);
     if (
-      request.headers.get("authorization") !== "Bearer " + extra.token ||
+      request.headers.get("authorization") !== "Bearer " + target.token ||
       request.headers.has("cookie") ||
       request.headers.has(header)
     )
@@ -109,11 +110,12 @@ test("runtime Workers • encaminha pelo binding, filtra erros e impede redireci
   );
   t.after(() => mf.dispose());
   const origin = "https://panel.test";
-  function post(action, data = {}) {
+  function post(action, data = {}, revision) {
     return mf.dispatchFetch(origin + "/api/" + action, {
       method: "POST",
       headers: {
         Origin: origin,
+        ...(revision ? { "X-Provider-Revision": String(revision) } : {}),
         "Content-Type": "application/json",
         [header]: assertion,
       },
@@ -210,6 +212,7 @@ test("runtime Workers • encaminha pelo binding, filtra erros e impede redireci
   assert.match(id, /^[0-9a-f-]{36}$/);
   assert.deepEqual(provider, {
     id,
+    revision: 1,
     name: extra.name,
     server: extra.server,
     pwa: extra.pwa,
@@ -242,4 +245,205 @@ test("runtime Workers • encaminha pelo binding, filtra erros e impede redireci
     "/admin/topics/disable",
     "/admin/pair",
   ]);
+
+  const update = "providers/" + id + "/update";
+  const remove = "providers/" + id + "/delete";
+  const fields = {
+    revision: 1,
+    name: "Produção",
+    server: extra.server,
+    pwa: extra.pwa,
+  };
+  for (const action of ["update", "delete"]) {
+    assert.equal(
+      (await post("providers/default/" + action, fields)).status,
+      404,
+    );
+    const endpoint = origin + "/api/providers/" + id + "/" + action;
+    for (const headers of [
+      { Origin: origin },
+      { Origin: "https://other.test", [header]: assertion },
+    ]) {
+      assert.equal(
+        (
+          await mf.dispatchFetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...headers },
+            body: JSON.stringify(fields),
+          })
+        ).status,
+        403,
+      );
+    }
+  }
+  for (const data of [
+    {},
+    { revision: 1, token: extra.token },
+    { revision: -1 },
+  ]) {
+    assert.equal((await post(remove, data)).status, 400);
+  }
+  for (const patch of [
+    { token: "bad" },
+    { server: "https://changed.example.org" },
+    { pwa: "http://app.example.org" },
+    { revision: null },
+    { name: extra.token },
+  ]) {
+    assert.equal((await post(update, { ...fields, ...patch })).status, 400);
+  }
+  assert.equal(
+    (await post(update, { ...fields, name: "Private Topic" })).status,
+    409,
+  );
+  assert.equal(
+    (await post(update, { ...fields, pwa: "https://wrong.example.org" }))
+      .status,
+    422,
+  );
+  assert.equal((await post(update, { ...fields, token: token() })).status, 422);
+  assert.deepEqual((await listProviders()).providers[1], provider);
+  target.pwa = "https://novo-app.example.org";
+  const changed = await post(update, { ...fields, pwa: target.pwa + "/" });
+  assert.equal(changed.status, 200);
+  assert.deepEqual(await changed.json(), {
+    provider: { ...fields, id, revision: 2, pwa: target.pwa },
+  });
+  assert.equal((await post(remove, { revision: 1 })).status, 409);
+  assert.equal((await post(update, fields)).status, 409);
+  target.server = readerServer = "https://new-api.example.org";
+  target.token = token();
+  const before = calls.length;
+  const move = {
+    ...fields,
+    revision: 2,
+    server: target.server,
+    pwa: target.pwa,
+  };
+  assert.equal((await post(update, move)).status, 400);
+  assert.equal(calls.length, before);
+  assert.equal(
+    (await post(update, { ...move, token: target.token })).status,
+    200,
+  );
+  assert.deepEqual((await listProviders()).providers, [
+    ...first.providers,
+    { ...move, id, revision: 3 },
+  ]);
+  const count = calls.length;
+  assert.equal(
+    (await post(scoped + "topics/disable", { name: "private" }, 2)).status,
+    409,
+  );
+  assert.equal((await post(scoped + "list")).status, 409);
+  assert.equal(calls.length, count);
+  assert.equal((await post(scoped + "list", {}, 3)).status, 200);
+  const previous = calls.length;
+  assert.equal((await post(remove, { revision: 3 })).status, 200);
+  assert.equal((await post(remove, { revision: 3 })).status, 404);
+  assert.equal((await post(update, move)).status, 404);
+  assert.equal((await post(scoped + "list")).status, 404);
+  assert.equal(calls.length, previous);
+  assert.deepEqual(await listProviders(), first);
+});
+
+test("migração mantém o provedor anterior e a chave e permite editar sem recadastro", async (t) => {
+  const id = crypto.randomUUID();
+  const secret = randomBytes(32).toString("hex");
+  const server = "https://api.example.org",
+    pwa = "https://pwa.example.org";
+  const options = (script) =>
+    convertV4MiniflareOptions({
+      cf: false,
+      workers: [
+        {
+          name: "private-dashboard",
+          modules: true,
+          script,
+          compatibilityDate: "2026-09-01",
+          compatibilityFlags: ["nodejs_compat"],
+          durableObjects: {
+            PROVIDERS: { className: "ProviderRegistry", useSQLite: true },
+          },
+          bindings: { ...config, ADMIN_TOKEN: randomBytes(32).toString("hex") },
+          outboundService: async (req) => {
+            const url = new URL(req.url);
+            if (url.origin === pwa && url.pathname === "/reader.json")
+              return Response.json(
+                { origin: pwa, rpId: url.hostname, storage: "reader" },
+                { headers: { "X-Private-Topic-Server": server } },
+              );
+            if (
+              url.origin === server &&
+              req.headers.get("Authorization") === "Bearer " + secret
+            )
+              return Response.json(
+                url.pathname === "/admin/list"
+                  ? { devices: [] }
+                  : { topics: [] },
+              );
+            return certs(req.url);
+          },
+        },
+      ],
+    });
+  const mf = new Miniflare(
+    options(`
+    import {DurableObject} from "cloudflare:workers";
+    export class ProviderRegistry extends DurableObject {
+      seed(values){
+        const sql=this.ctx.storage.sql;
+        sql.exec("CREATE TABLE providers (id TEXT PRIMARY KEY, name TEXT NOT NULL, server TEXT UNIQUE NOT NULL, pwa TEXT UNIQUE NOT NULL, token TEXT NOT NULL)");
+        sql.exec("INSERT INTO providers VALUES (?,?,?,?,?)",...values);
+      }
+    }
+    export default {async fetch(req,env){
+      await env.PROVIDERS.getByName("dashboard").seed(await req.json());
+      return new Response("OK");
+    }};
+  `),
+  );
+  t.after(() => mf.dispose());
+  const origin = "https://panel.test";
+  assert.equal(
+    (
+      await mf.dispatchFetch(origin, {
+        method: "POST",
+        body: JSON.stringify([id, "Equipe", server, pwa, secret]),
+      })
+    ).status,
+    200,
+  );
+  const bundle = await build({
+    entryPoints: ["src/main.js"],
+    bundle: true,
+    format: "esm",
+    write: false,
+    external: ["node:*", "cloudflare:*"],
+  });
+  await mf.setOptions(options(bundle.outputFiles[0].text));
+  const headers = {
+    [header]: assertion,
+    Origin: origin,
+    "Content-Type": "application/json",
+  };
+  const path = origin + "/api/providers";
+  const list = async () =>
+    (await (await mf.dispatchFetch(path, { headers })).json()).providers[1];
+  assert.deepEqual(await list(), {
+    id,
+    name: "Equipe",
+    server,
+    pwa,
+    revision: 1,
+  });
+  const changes = { name: "Operações", server, pwa, revision: 1 };
+  const response = await mf.dispatchFetch(path + "/" + id + "/update", {
+    headers,
+    method: "POST",
+    body: JSON.stringify(changes),
+  });
+  assert.equal(response.status, 200);
+  await mf.setOptions(options(bundle.outputFiles[0].text));
+  assert.deepEqual(await list(), { ...changes, id, revision: 2 });
 });

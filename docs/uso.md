@@ -19,6 +19,18 @@ O **Private Topic** já vem configurado. Para adicionar outro servidor, tenha em
 
 Se o link abrir no navegador e você usar o aplicativo instalado, faça a leitura com a câmera do próprio PWA na tela **Vincular aparelho**. Aguarde **Servidor configurado** antes de ler o convite privado.
 
+## Editar ou excluir um provedor
+
+Na tela **Provedores**, cada servidor cadastrado pelo painel tem as opções **Editar** e **Excluir**. O **Private Topic** com a marca **Padrão** é gerenciado pela Cloudflare e fica protegido.
+
+![Edição de um provedor e prévia do QR Code com endereços de exemplo](imagens/editar-provedor.png)
+
+1. Selecione **Editar** e ajuste o nome, o endereço do servidor ou o endereço do PWA. A prévia do QR Code acompanha a alteração dos endereços.
+2. Deixe a chave em branco para manter a atual ou informe a nova para substituí-la. Se mudar o domínio do servidor, informe a chave do destino.
+3. Selecione **Salvar alterações**. Quando o painel confirmar o servidor e o PWA, compartilhe o novo QR Code ou use **Copiar link**. Se a validação falhar, o cadastro anterior permanece em uso.
+
+Para remover a conexão, selecione **Excluir**, confira o nome e o domínio e escolha **Confirmar exclusão**. O painel apaga o cadastro e a chave armazenada. Os tópicos, mensagens, aparelhos e credenciais no servidor continuam intactos. Para reconectar, cadastre o provedor novamente.
+
 ## Liberar a primeira publicação
 
 1. Em **Tópicos**, selecione **Editar** ao lado de `private`.

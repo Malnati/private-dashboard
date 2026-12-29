@@ -93,10 +93,28 @@ async function setup(t) {
       case "providers":
         if (req.method() === "POST") {
           const { name, server, pwa } = data;
-          const provider = { name, server, pwa, id: "second" };
+          const provider = { name, server, pwa, id: "second", revision: 1 };
           state.providers.push(provider);
           json = { provider };
         } else json = { providers: state.providers };
+        break;
+      case "providers/second/update": {
+        const { name, server, pwa, revision } = data;
+        const provider = {
+          id: "second",
+          revision: revision + 1,
+          name,
+          server,
+          pwa,
+        };
+        state.providers = state.providers.map((p) =>
+          p.id === provider.id ? provider : p,
+        );
+        json = { provider };
+        break;
+      }
+      case "providers/second/delete":
+        state.providers = state.providers.filter((p) => p.id !== "second");
         break;
       case "topics/list":
         json = { topics: box.topics };
@@ -147,6 +165,7 @@ async function screenshot(page, name) {
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({
       path: "docs/imagens/" + name + ".png",
+      fullPage: true,
       animations: "disabled",
     });
   }
@@ -536,4 +555,127 @@ test("a indisponibilidade de um provedor preserva as outras caixas e os QR Codes
   delete state.fail["second/topics/list"];
   await click(page, "Atualizar");
   await by(page, "Gerar convite").waitFor();
+});
+
+const external = {
+  id: "second",
+  name: "Operações",
+  server: "https://topicos.example.org",
+  pwa: "https://caixa.example.org",
+  revision: 1,
+};
+
+test("editar atualiza prévia, link, QR Code e tópicos, sem expor a chave", async (t) => {
+  const { page, state, open } = await setup(t);
+  state.providers.push(external);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open();
+  await click(page, "Provedores");
+  assert.equal(await by(page, "Editar Private Topic").count(), 0);
+  assert.equal(await by(page, "Excluir Private Topic").count(), 0);
+  const card = page
+    .locator(".provider-card")
+    .filter({ hasText: external.name });
+  const path = (container) =>
+    container.locator("svg[role=img] path").last().getAttribute("d");
+  const original = await path(card);
+  await click(page, "Editar Operações");
+  const server = page.getByLabel("URL do servidor");
+  const pwa = page.getByLabel("URL do PWA");
+  const secret = page.getByLabel("Chave administrativa");
+  assert.equal(await secret.inputValue(), "");
+  assert.equal(await server.inputValue(), external.server);
+  assert.equal(await pwa.inputValue(), external.pwa);
+  assert.ok(!(await secret.evaluate((el) => el.required)));
+  const preview = page.locator(".provider-preview");
+  assert.equal(await path(preview), original);
+  await pwa.fill("https://usuario:chave@pwa.example.org");
+  assert.equal(await preview.count(), 0);
+  await pwa.fill("http://invalido.example.org");
+  assert.equal(await preview.count(), 0);
+  const app = "https://pwa.example.org";
+  await pwa.fill(app);
+  const changed = await path(preview);
+  assert.notEqual(changed, original);
+  await click(page, "Cancelar");
+  assert.equal(await path(card), original);
+  await click(page, "Editar Operações");
+  await pwa.fill(app);
+  const api = "https://api.example.org";
+  const link = app + "/?provider=" + api + "/";
+  await page.getByLabel("Nome do provedor").fill("Logística");
+  await server.fill(api);
+  assert.ok(await secret.evaluate((el) => el.required));
+  await click(page, "Salvar alterações");
+  assert.ok(!state.calls.includes("providers/second/update"));
+  const qr = await path(preview);
+  assert.notEqual(qr, changed);
+  assert.equal(await preview.locator("code").textContent(), link);
+  await page.getByLabel("Nome do provedor").focus();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await screenshot(page, "editar-provedor");
+  await page.setViewportSize({ width: 375, height: 812 });
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  const key = "k".repeat(48);
+  await secret.fill(key);
+  state.fail["providers/second/update"] = 422;
+  await click(page, "Salvar alterações");
+  await page.getByRole("alert").waitFor();
+  assert.deepEqual(state.providers[1], external);
+  assert.equal(await pwa.inputValue(), app);
+  delete state.fail["providers/second/update"];
+  await click(page, "Salvar alterações");
+  await page.getByText(/Provedor atualizado/).waitFor();
+  const updated = page
+    .locator(".provider-card")
+    .filter({ hasText: "Logística" });
+  assert.equal(await path(updated), qr);
+  for (const anchor of await updated.locator("a").all())
+    assert.equal(await anchor.getAttribute("href"), link);
+  await updated.getByText("Copiar link").click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), link);
+  assert.ok(!(await page.content()).includes(key));
+  await page.reload();
+  await page.getByText("Provedor · Logística").waitFor();
+  await click(page, "Provedores");
+  assert.equal(await path(updated), qr);
+  await click(page, "Editar Logística");
+  assert.equal(await secret.inputValue(), "");
+  assert.equal(await server.inputValue(), api);
+  assert.equal(await pwa.inputValue(), app);
+});
+
+test("exclusão pede confirmação, mantém o padrão e atualiza o provedor de aparelhos", async (t) => {
+  const { page, state, open } = await setup(t);
+  state.providers.push(external);
+  await open();
+  await click(page, "Aparelhos");
+  await page.getByLabel("Provedor").selectOption("second");
+  await click(page, "Provedores");
+  await click(page, "Excluir Operações");
+  await page.getByText(external.server, { exact: true }).waitFor();
+  await click(page, "Cancelar");
+  assert.ok(!state.calls.includes("providers/second/delete"));
+  await click(page, "Excluir Operações");
+  state.fail["providers/second/delete"] = 409;
+  await click(page, "Confirmar exclusão");
+  await page.getByRole("alert").waitFor();
+  assert.equal(state.providers.length, 2);
+  delete state.fail["providers/second/delete"];
+  const count = state.extra.calls.length;
+  await click(page, "Confirmar exclusão");
+  await page.getByText(/excluído do painel/).waitFor();
+  assert.equal(await page.locator(".provider-card").count(), 1);
+  await click(page, "Aparelhos");
+  assert.equal(await page.getByLabel("Provedor").inputValue(), "default");
+  await click(page, "Tópicos");
+  assert.equal(await page.locator(".listing article").count(), 1);
+  await page.reload();
+  await click(page, "Provedores");
+  assert.equal(await page.locator(".provider-card").count(), 1);
+  assert.equal(state.extra.calls.length, count);
 });

@@ -6,13 +6,14 @@ export const primary = {
 };
 
 // Accept HTTPS DNS origins only. Construct API paths on the Worker.
-function origin(value) {
+export function providerOrigin(value) {
   if (
     typeof value !== "string" ||
     value.length > 262 ||
     !/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\/?$/i.test(
       value,
-    )
+    ) ||
+    !URL.canParse(value)
   )
     return;
   const url = new URL(value);
@@ -24,7 +25,7 @@ function origin(value) {
   return url.origin;
 }
 
-export function parseProvider(data, panel) {
+export function parseProvider(data, panel, editing = false) {
   if (
     Object.keys(data).some(
       (k) => !["name", "server", "pwa", "token"].includes(k),
@@ -32,8 +33,8 @@ export function parseProvider(data, panel) {
   )
     return;
   const { name, token } = data;
-  const server = origin(data.server),
-    pwa = origin(data.pwa);
+  const server = providerOrigin(data.server),
+    pwa = providerOrigin(data.pwa);
   if (
     !server ||
     !pwa ||
@@ -42,11 +43,8 @@ export function parseProvider(data, panel) {
     panel === pwa ||
     typeof name !== "string" ||
     !/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._()-]{0,63}$/u.test(name.trim()) ||
-    typeof token !== "string" ||
-    !/^[!-~]{32,256}$/.test(token) ||
-    [name, server, pwa].some((field) =>
-      field.toLowerCase().includes(token.toLowerCase()),
-    )
+    (!(editing && token === undefined) &&
+      (typeof token !== "string" || !/^[!-~]{32,256}$/.test(token)))
   )
     return;
   return { name: name.trim().normalize("NFC"), server, pwa, token };

@@ -7,7 +7,12 @@ export type Topic = {
 };
 export type Device = { id: string; pending: number | null; confirmed: 0 | 1 };
 export type Invite = { code: string; expires: number };
-export type Receipt = { id: string; device: string; expires: number };
+export type Receipt = {
+  id: string;
+  device: string;
+  expires: number;
+  provider: Provider;
+};
 
 export class ApiError extends Error {
   constructor(
@@ -21,12 +26,19 @@ export const describe = (error: unknown) =>
   error instanceof ApiError
     ? error.message
     : "Sem conexão com o serviço. Confira a rede e tente novamente.";
-export async function call<T>(path: string, data?: unknown): Promise<T> {
+export async function call<T>(
+  path: string,
+  data?: unknown,
+  revision?: number,
+): Promise<T> {
   const response = await fetch("/api/" + path, {
     method: data === undefined ? "GET" : "POST",
     cache: "no-store",
     redirect: "manual",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(revision ? { "X-Provider-Revision": String(revision) } : {}),
+    },
     body: JSON.stringify(data),
   });
   if (
@@ -48,6 +60,7 @@ export async function call<T>(path: string, data?: unknown): Promise<T> {
 }
 
 export type Provider = {
+  revision?: number;
   id: string;
   name: string;
   server: string;
@@ -55,11 +68,11 @@ export type Provider = {
 };
 
 export function admin<T>(
-  providerId: string,
+  provider: Provider,
   action: string,
   data: unknown = {},
 ) {
   const prefix =
-    providerId === "default" ? "" : "providers/" + providerId + "/";
-  return call<T>(prefix + "admin/" + action, data);
+    provider.id === "default" ? "" : "providers/" + provider.id + "/";
+  return call<T>(prefix + "admin/" + action, data, provider.revision);
 }
