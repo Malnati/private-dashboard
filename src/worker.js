@@ -170,17 +170,20 @@ async function handle(request, env) {
   const registry = () => env.PROVIDERS.getByName("dashboard");
   if (path === "providers" && request.method === "GET")
     return reply({ providers: [primary, ...(await registry().list())] });
+  const change = path.match(/^providers\/([a-f0-9-]{36})\/(update|delete)$/);
   const scoped = path.match(/^providers\/([a-f0-9-]{36})\/admin\/(.+)$/);
   const action = scoped
     ? scoped[2]
     : path.startsWith("admin/")
       ? path.slice(6)
       : "";
-  if (path !== "providers" && !routes.has(action)) return failure(404);
+  if (path !== "providers" && !change && !routes.has(action))
+    return failure(404);
   if (request.method !== "POST") return failure(405);
   if (request.headers.get("Origin") !== url.origin) return failure(403);
   if (
     !scoped &&
+    !change &&
     path !== "providers" &&
     (!env.TOPIC ||
       typeof env.ADMIN_TOKEN !== "string" ||
@@ -209,8 +212,17 @@ async function handle(request, env) {
     return failure(400);
   }
   if (!object(data)) return failure(400);
-  if (path === "providers") {
-    const provider = parseProvider(data, url.origin);
+  const revision = data.revision;
+  if (change) {
+    if (!Number.isSafeInteger(revision) || revision < 1) return failure(400);
+    if (change[2] === "delete")
+      return only(data, ["revision"])
+        ? registry().remove(change[1], revision)
+        : failure(400);
+    delete data.revision;
+  }
+  if (path === "providers" || change) {
+    const provider = parseProvider(data, url.origin, !!change);
     if (!provider)
       return reply(
         {
@@ -219,9 +231,13 @@ async function handle(request, env) {
         },
         400,
       );
-    return registry().register(provider);
+    return registry().save(provider, change?.[1], revision);
   }
-  if (scoped) return registry().run(scoped[1], action, data);
+  if (scoped) {
+    // Clients loaded before provider editing was introduced only know revision 1.
+    const expected = Number(request.headers.get("X-Provider-Revision") ?? 1);
+    return registry().run(scoped[1], action, data, expected);
+  }
   return admin(action, data, {
     server: "https://private-topic",
     token: env.ADMIN_TOKEN,

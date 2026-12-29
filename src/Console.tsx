@@ -28,7 +28,7 @@ import {
   type Invite,
   type Receipt,
 } from "./api";
-import { Providers, ProviderSelect } from "./Providers";
+import { Providers, ProviderSelect, type ProviderAction } from "./Providers";
 import "./console.css";
 type ListedTopic = Topic & { provider: Provider };
 type ListedDevice = Device & { provider: Provider };
@@ -153,7 +153,7 @@ export default function Console({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [providers, setProviders] = useState<Provider[]>([]);
-  const [adding, setAdding] = useState(false);
+  const [providerAction, setProviderAction] = useState<ProviderAction>();
   const [deviceProvider, setDeviceProvider] = useState("default");
   const [unavailable, setUnavailable] = useState<Provider[]>([]);
   const selected = providers.find((p) => p.id === deviceProvider);
@@ -162,16 +162,18 @@ export default function Console({
       onAccessDenied(err.message);
     else setError(describe(err));
   }
-  async function load(registered?: Provider) {
-    const entries = registered
-      ? [registered, ...providers]
-      : (await call<{ providers: Provider[] }>("providers")).providers;
+  async function load(updated?: Provider[]) {
+    const entries =
+      updated ?? (await call<{ providers: Provider[] }>("providers")).providers;
     setProviders(entries);
+    setDeviceProvider((current) =>
+      entries.some((p) => p.id === current) ? current : "default",
+    );
     const results = await Promise.all(
       entries.map(async (provider) => {
         const [t, d] = await Promise.allSettled([
-          admin<{ topics: Topic[] }>(provider.id, "topics/list"),
-          admin<{ devices: Device[] }>(provider.id, "list"),
+          admin<{ topics: Topic[] }>(provider, "topics/list"),
+          admin<{ devices: Device[] }>(provider, "list"),
         ]);
         for (const result of [t, d]) {
           if (
@@ -196,18 +198,33 @@ export default function Console({
     setDevices(results.flatMap((result) => result.devices));
     setLoaded(true);
   }
-  function register(form: FormData) {
+  function saveProvider(form: FormData, current?: Provider) {
     void run(async () => {
+      if (!form.get("token")) form.delete("token");
       const { provider } = await call<{ provider: Provider }>(
-        "providers",
-        Object.fromEntries(form),
+        current ? "providers/" + current.id + "/update" : "providers",
+        { ...Object.fromEntries(form), revision: current?.revision },
       );
-      setAdding(false);
-      setDeviceProvider(provider.id);
+      reset();
+      if (!current) setDeviceProvider(provider.id);
       setNote(
-        "Provedor cadastrado. Leia o QR Code de " + provider.name + " no PWA.",
+        current
+          ? "Provedor atualizado. O link e o QR Code refletem os endereços salvos."
+          : "Provedor cadastrado. Leia o QR Code de " +
+              provider.name +
+              " no PWA.",
       );
-      await load(provider);
+      await load([provider, ...providers.filter((p) => p.id !== provider.id)]);
+    });
+  }
+  function removeProvider(provider: Provider) {
+    void run(async () => {
+      await call("providers/" + provider.id + "/delete", {
+        revision: provider.revision,
+      });
+      reset();
+      setNote("O cadastro de " + provider.name + " foi excluído do painel.");
+      await load(providers.filter((p) => p.id !== provider.id));
     });
   }
   async function run(action: () => Promise<void>) {
@@ -252,14 +269,10 @@ export default function Console({
         return;
       }
       try {
-        const result = await admin<{ opened: boolean }>(
-          deviceProvider,
-          "receipt",
-          {
-            device: r.device,
-            id: r.id,
-          },
-        );
+        const result = await admin<{ opened: boolean }>(r.provider, "receipt", {
+          device: r.device,
+          id: r.id,
+        });
         if (stopped) return;
         if (result.opened) {
           setReceipt(undefined);
@@ -279,9 +292,9 @@ export default function Console({
       stopped = true;
       clearTimeout(timer);
     };
-  }, [receipt, deviceProvider]);
+  }, [receipt]);
   function reset() {
-    setAdding(false);
+    setProviderAction(undefined);
     setEditing(undefined);
     setDecision(undefined);
     setInvite(undefined);
@@ -295,13 +308,13 @@ export default function Console({
     setQuery("");
   }
   function mutate(
-    providerId: string,
+    provider: Provider,
     path: string,
     data: unknown,
     message: string,
   ) {
     void run(async () => {
-      await admin(providerId, path, data);
+      await admin(provider, path, data);
       reset();
       setQuery("");
       setNote(message);
@@ -339,8 +352,11 @@ export default function Console({
       once: form.has("once"),
       publisherIds,
     };
+    const owner =
+      editing?.provider ?? providers.find((p) => p.id === form.get("provider"));
+    if (!owner) return setError("Selecione um provedor disponível.");
     mutate(
-      editing?.provider.id ?? String(form.get("provider")),
+      owner,
       editing ? "topics/update" : "topics/create",
       topic,
       editing
@@ -354,7 +370,7 @@ export default function Console({
     const { type, target } = decision;
     if (type === "disable")
       return mutate(
-        decision.provider.id,
+        decision.provider,
         "topics/disable",
         { name: target },
         "Tópico desativado. As entregas pendentes foram preservadas.",
@@ -371,7 +387,7 @@ export default function Console({
       return;
     }
     mutate(
-      decision.provider.id,
+      decision.provider,
       type,
       { device: target },
       type === "approve" ? "Aparelho aprovado." : "Aparelho revogado.",
@@ -431,7 +447,9 @@ export default function Console({
           <h1>{nav[page][0]}</h1>
           <button
             className="quiet"
-            disabled={busy || adding || editing !== undefined || !!decision}
+            disabled={
+              busy || !!providerAction || editing !== undefined || !!decision
+            }
             onClick={() => run(load)}
           >
             <RefreshCw size={16} />
@@ -450,13 +468,14 @@ export default function Console({
           <fieldset className="surface" disabled={busy}>
             <Providers
               providers={providers}
-              adding={adding}
-              start={() => {
+              action={providerAction}
+              start={(action) => {
                 reset();
-                setAdding(true);
+                setProviderAction(action);
               }}
               cancel={reset}
-              save={register}
+              save={saveProvider}
+              remove={removeProvider}
               busy={busy}
             />
           </fieldset>
@@ -528,10 +547,7 @@ export default function Console({
                       <button
                         onClick={() =>
                           run(async () => {
-                            const value = await admin<Invite>(
-                              deviceProvider,
-                              "pair",
-                            );
+                            const value = await admin<Invite>(selected, "pair");
                             setClock(now());
                             setInvite(value);
                           })
@@ -676,7 +692,7 @@ export default function Console({
                                         target: t.name,
                                       })
                                     : mutate(
-                                        t.provider.id,
+                                        t.provider,
                                         "topics/update",
                                         { name: t.name, enabled: true },
                                         "Tópico reativado.",
@@ -734,10 +750,11 @@ export default function Console({
                                   ...(await admin<{
                                     id: string;
                                     expires: number;
-                                  }>(d.provider.id, "test", {
+                                  }>(d.provider, "test", {
                                     device: d.id,
                                   })),
                                   device: d.id,
+                                  provider: d.provider,
                                 }),
                               )
                             }

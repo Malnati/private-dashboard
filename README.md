@@ -38,7 +38,7 @@ O [Cloudflare Access](docs/operacao.md#cloudflare-zero-trust) protege todo o dom
 | Tela | Ações |
 | --- | --- |
 | **Visão geral** | Conferir tópicos ativos, publicadores autorizados, aparelhos e aprovações pendentes. |
-| **Provedores** | [Cadastrar servidores independentes](docs/uso.md#cadastrar-um-provedor) e compartilhar o link ou o QR Code de configuração de cada PWA. |
+| **Provedores** | [Cadastrar](docs/uso.md#cadastrar-um-provedor), [editar ou excluir provedores](docs/uso.md#editar-ou-excluir-um-provedor) e compartilhar o link ou o QR Code de cada PWA. |
 | **Tópicos** | Identificar o provedor, buscar, cadastrar, editar, desativar e reativar. Definir validade, leitura única e IDs autorizados sem novo deploy. |
 | **Aparelhos** | Gerar convites com QR Code, aprovar vínculos, testar a entrega, consultar a confirmação de leitura e revogar aparelhos. |
 

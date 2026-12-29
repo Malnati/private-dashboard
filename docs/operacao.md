@@ -22,6 +22,10 @@ Cada provedor adicional precisa oferecer os mesmos endpoints administrativos do 
 
 O Worker confere a configuração pública sem enviar a chave ao PWA. Para validar o acesso, consulta `/admin/topics/list` e `/admin/list` por HTTPS no servidor informado. Só use serviços confiáveis e uma chave diferente por provedor. As chamadas recusam redirecionamentos. A lista e os QR Codes contêm apenas dados públicos. O navegador envia o identificador do provedor nas operações posteriores e o Worker recupera a chave correspondente.
 
+Ao atualizar o painel, o registro SQLite recebe uma coluna de revisão. Os cadastros existentes começam na revisão 1 e mantêm os identificadores e as chaves. A edição exige uma nova validação do PWA e do acesso administrativo. A chave armazenada só pode ser reutilizada para a mesma origem do servidor.
+
+O painel confere a revisão antes de salvar, excluir ou encaminhar operações administrativas. Em caso de conflito, cancele a edição, atualize a lista e confira o provedor antes de tentar novamente. A exclusão é local e funciona mesmo quando o servidor está indisponível. Se precisar invalidar a chave no próprio servidor, faça a rotação na origem.
+
 ## Cloudflare Zero Trust
 
 Em **Zero Trust → Access → Applications**, mantenha a aplicação **Self-hosted** `private-dashboard` em todo o domínio `private-dashboard.aneety.com`, sem restringir o caminho. A política **Allow** existente seleciona o e-mail do administrador. Gerencie a lista de pessoas no Access. A sessão da aplicação é de 24 horas. Mantenha desativados o bypass de preflight, as URLs de prévia e o subdomínio `workers.dev`.
