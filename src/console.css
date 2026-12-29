@@ -333,3 +333,78 @@
     max-width: 100%;
   }
 }
+.nt .provider-intro {
+  margin: 0;
+  max-width: 58ch;
+}
+.nt .provider-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px 22px;
+  overflow-wrap: anywhere;
+}
+.nt .provider-card h2 {
+  border: 0;
+  padding: 0;
+}
+.nt .provider-card dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 16px 0 8px;
+}
+.nt .provider-card dt {
+  color: #536580;
+}
+.nt .provider-card dd {
+  margin: 0;
+}
+.nt .provider-links,
+.nt .provider-card a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nt .provider-links {
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.nt .provider-card a {
+  color: var(--blue);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+.nt .provider-card > a {
+  justify-self: center;
+}
+.nt .provider-card > a svg {
+  max-width: 100%;
+  height: auto;
+}
+.nt .listing .provider-name {
+  color: #1949aa;
+  font-weight: 550;
+}
+@media (max-width: 640px) {
+  .nt .console nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .nt .provider-card {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+    gap: 4px;
+  }
+  .nt .provider-card dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+  .nt .provider-card dd + dt {
+    margin-top: 6px;
+  }
+}

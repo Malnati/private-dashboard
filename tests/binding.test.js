@@ -30,13 +30,46 @@ test("runtime Workers • encaminha pelo binding, filtra erros e impede redireci
     ADMIN_TOKEN: token(),
   };
   const bundle = await build({
-    entryPoints: ["src/worker.js"],
+    entryPoints: ["src/main.js"],
     bundle: true,
     format: "esm",
     write: false,
-    external: ["node:*"],
+    external: ["node:*", "cloudflare:*"],
     logLevel: "silent",
   });
+  const extra = {
+    name: "Equipe",
+    server: "https://api.example.org",
+    pwa: "https://app.example.org",
+    token: token(),
+  };
+  let readerServer = extra.server;
+  const calls = [];
+  async function outbound(request) {
+    const url = new URL(request.url);
+    if (url.origin === extra.pwa && url.pathname === "/reader.json") {
+      if (request.headers.has("authorization") || request.headers.has("cookie"))
+        return new Response(null, { status: 403 });
+      return Response.json(
+        { origin: url.origin, rpId: url.hostname, storage: "reader" },
+        { headers: { "X-Private-Topic-Server": readerServer } },
+      );
+    }
+    if (url.origin !== extra.server) return certs(request.url);
+    calls.push(url.pathname);
+    if (
+      request.headers.get("authorization") !== "Bearer " + extra.token ||
+      request.headers.has("cookie") ||
+      request.headers.has(header)
+    )
+      return new Response(null, { status: 403 });
+    if (url.pathname === "/admin/topics/list")
+      return Response.json({ topics: [], token: extra.token });
+    if (url.pathname === "/admin/list") return Response.json({ devices: [] });
+    if (url.pathname === "/admin/topics/disable")
+      return Response.json({ ok: true });
+    return Response.redirect("https://other.invalid/", 302);
+  }
   const mf = new Miniflare(
     convertV4MiniflareOptions({
       cf: false,
@@ -45,7 +78,10 @@ test("runtime Workers • encaminha pelo binding, filtra erros e impede redireci
           name: "private-dashboard",
           modules: true,
           script: bundle.outputFiles[0].text,
-          outboundService: async (request) => certs(request.url),
+          outboundService: outbound,
+          durableObjects: {
+            PROVIDERS: { className: "ProviderRegistry", useSQLite: true },
+          },
           compatibilityDate: "2026-09-01",
           compatibilityFlags: ["nodejs_compat"],
           bindings,
@@ -84,7 +120,12 @@ test("runtime Workers • encaminha pelo binding, filtra erros e impede redireci
       body: JSON.stringify(data),
     });
   }
-  for (const path of ["/", "/api/config", "/api/admin/list"]) {
+  for (const path of [
+    "/",
+    "/api/config",
+    "/api/admin/list",
+    "/api/providers",
+  ]) {
     assert.equal((await mf.dispatchFetch(origin + path)).status, 403);
     assert.equal(
       (
@@ -124,4 +165,81 @@ test("runtime Workers • encaminha pelo binding, filtra erros e impede redireci
     (await post("admin/test", { device: "a".repeat(32) })).status,
     502,
   );
+
+  const listProviders = async () =>
+    (
+      await mf.dispatchFetch(origin + "/api/providers", {
+        headers: { [header]: assertion },
+      })
+    ).json();
+  const first = await listProviders();
+  assert.equal(first.providers.length, 1);
+  assert.equal(first.providers[0].id, "default");
+  for (const patch of [
+    { name: "" },
+    { token: "short" },
+    { extra: 1 },
+    { server: "http://api.example.org" },
+    { server: "https://127.0.0.1" },
+    { pwa: "https://foo.local" },
+    { server: extra.server + "/path" },
+    { server: extra.server + "?k=a" },
+    { server: "https://user:pass@server.example.org" },
+    { server: extra.pwa },
+    { server: origin },
+    { token: bindings.ADMIN_TOKEN },
+  ])
+    assert.equal((await post("providers", { ...extra, ...patch })).status, 400);
+  readerServer = "https://wrong.example.org";
+  assert.equal((await post("providers", extra)).status, 422);
+  assert.equal(calls.length, 0);
+  readerServer = extra.server;
+  assert.equal(
+    (await post("providers", { ...extra, token: token() })).status,
+    422,
+  );
+  assert.deepEqual(await listProviders(), first);
+  const created = await post("providers", {
+    ...extra,
+    server: extra.server + "/",
+    pwa: extra.pwa + "/",
+  });
+  assert.equal(created.status, 201);
+  const { provider } = await created.json();
+  const { id } = provider;
+  assert.match(id, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(provider, {
+    id,
+    name: extra.name,
+    server: extra.server,
+    pwa: extra.pwa,
+  });
+  assert.deepEqual((await listProviders()).providers, [
+    ...first.providers,
+    provider,
+  ]);
+  assert.equal((await post("providers", extra)).status, 409);
+  const scoped = "providers/" + id + "/admin/";
+  assert.deepEqual(await (await post(scoped + "topics/list")).json(), {
+    topics: [],
+  });
+  assert.equal(
+    (await post(scoped + "topics/disable", { name: "private" })).status,
+    200,
+  );
+  assert.equal((await post(scoped + "pair")).status, 502);
+  assert.equal((await post(scoped + "test", { id: "fake" })).status, 400);
+  assert.equal((await post(scoped + "unknown")).status, 404);
+  assert.equal(
+    (await post("providers/" + crypto.randomUUID() + "/admin/list")).status,
+    404,
+  );
+  assert.deepEqual(calls, [
+    "/admin/topics/list",
+    "/admin/topics/list",
+    "/admin/list",
+    "/admin/topics/list",
+    "/admin/topics/disable",
+    "/admin/pair",
+  ]);
 });

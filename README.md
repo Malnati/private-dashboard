@@ -18,6 +18,13 @@
 </p>
 
 <p align="center">
+  <a href="https://private-subscriber.aneety.com/?provider=https://private-topic.aneety.com/">
+    <img src="docs/imagens/qr-provedor.svg" width="180" alt="QR Code para configurar private-topic.aneety.com no Private Subscriber"><br>
+    <strong>Configurar o Private Topic no Private Subscriber</strong>
+  </a>
+</p>
+
+<p align="center">
   <a href="docs/uso.md">Guia do administrador</a> ·
   <a href="docs/operacao.md">Implantação e segurança</a>
 </p>
@@ -31,10 +38,11 @@ O [Cloudflare Access](docs/operacao.md#cloudflare-zero-trust) protege todo o dom
 | Tela | Ações |
 | --- | --- |
 | **Visão geral** | Conferir tópicos ativos, publicadores autorizados, aparelhos e aprovações pendentes. |
-| **Tópicos** | Buscar, cadastrar, editar, desativar e reativar. Definir validade, leitura única e IDs autorizados sem novo deploy. |
+| **Provedores** | [Cadastrar servidores independentes](docs/uso.md#cadastrar-um-provedor) e compartilhar o link ou o QR Code de configuração de cada PWA. |
+| **Tópicos** | Identificar o provedor, buscar, cadastrar, editar, desativar e reativar. Definir validade, leitura única e IDs autorizados sem novo deploy. |
 | **Aparelhos** | Gerar convites com QR Code, aprovar vínculos, testar a entrega, consultar a confirmação de leitura e revogar aparelhos. |
 
-O painel usa o [Private Topic](https://github.com/Malnati/private-topic) como fonte de dados. O navegador conversa somente com o próprio domínio. O Worker valida o token do Access a cada requisição e chama as rotas administrativas por um **Service Binding**. A chave administrativa permanece nos Workers.
+O [Private Topic](https://github.com/Malnati/private-topic) é o provedor padrão. O painel usa um **Service Binding** para esse servidor e HTTPS para os demais. O Worker valida o Cloudflare Access a cada requisição. O QR Code público configura o provedor no PWA. A vinculação do aparelho ainda exige convite e aprovação.
 
 ## Desenvolvimento
 

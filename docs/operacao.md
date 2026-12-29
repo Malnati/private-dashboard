@@ -8,15 +8,25 @@ flowchart LR
   Z -->|"JWT do Access"| B["private-dashboard"]
   B -->|"TOPIC · Service Binding"| C["private-topic"]
   C --> D["Mailbox · SQLite"]
+  B --> E["ProviderRegistry · SQLite"]
+  E -->|"HTTPS"| F["Servidores independentes"]
 ```
 
 O endereço público é [private-dashboard.aneety.com](https://private-dashboard.aneety.com). O Worker usa o serviço padrão de `private-topic` na mesma conta. O provedor administra os dados e as permissões. O painel encaminha somente as dez operações permitidas em [worker.js](../src/worker.js). Não há proxy para publicação de mensagens nem para o protocolo do leitor.
+
+## Servidores independentes
+
+O Worker mantém o provedor padrão no binding `TOPIC`. O cadastro de outros servidores fica no Durable Object `ProviderRegistry`, em SQLite com criptografia em repouso da Cloudflare. Cada instalação do painel compartilha o cadastro entre os administradores autorizados pelo Access. Preserve o binding `PROVIDERS`, o nome da classe e a migração `v1` ao atualizar o Worker.
+
+Cada provedor adicional precisa oferecer os mesmos endpoints administrativos do Private Topic e um PWA compatível em outro domínio HTTPS. A configuração pública em `GET /reader.json` deve informar `origin` igual à origem do PWA, `rpId` igual ao seu hostname, um identificador `storage` e o cabeçalho `X-Private-Topic-Server` igual à origem do servidor sem barra final. O PWA deve aceitar o endereço `https://caixa.example.org/?provider=https://topicos.example.org/` pelo navegador e pela câmera. Adapte os domínios à instalação. O cadastro não provisiona um novo PWA nem altera o leitor padrão.
+
+O Worker confere a configuração pública sem enviar a chave ao PWA. Para validar o acesso, consulta `/admin/topics/list` e `/admin/list` por HTTPS no servidor informado. Só use serviços confiáveis e uma chave diferente por provedor. As chamadas recusam redirecionamentos. A lista e os QR Codes contêm apenas dados públicos. O navegador envia o identificador do provedor nas operações posteriores e o Worker recupera a chave correspondente.
 
 ## Cloudflare Zero Trust
 
 Em **Zero Trust → Access → Applications**, mantenha a aplicação **Self-hosted** `private-dashboard` em todo o domínio `private-dashboard.aneety.com`, sem restringir o caminho. A política **Allow** existente seleciona o e-mail do administrador. Gerencie a lista de pessoas no Access. A sessão da aplicação é de 24 horas. Mantenha desativados o bypass de preflight, as URLs de prévia e o subdomínio `workers.dev`.
 
-O Worker processa todas as requisições antes de entregar HTML, recursos estáticos ou API. [A verificação](../src/access.js) usa as chaves públicas da equipe em `/cdn-cgi/access/certs` para conferir a assinatura RS256 de `Cf-Access-Jwt-Assertion`, o emissor, a audiência da aplicação, a validade e a identidade. O Access é o único mecanismo de autenticação do operador. O botão **Sair** abre `/cdn-cgi/access/logout` para encerrar a sessão. O navegador nunca recebe a chave administrativa do provedor.
+O Worker processa todas as requisições antes de entregar HTML, recursos estáticos ou API. [A verificação](../src/access.js) usa as chaves públicas da equipe em `/cdn-cgi/access/certs` para conferir a assinatura RS256 de `Cf-Access-Jwt-Assertion`, o emissor, a audiência da aplicação, a validade e a identidade. O Access é o único mecanismo de autenticação do operador. O botão **Sair** abre `/cdn-cgi/access/logout` para encerrar a sessão. O painel nunca devolve as chaves salvas ao navegador.
 
 Ao recriar a aplicação ou trocar de equipe, atualize os dois identificadores públicos em [wrangler.jsonc](../wrangler.jsonc) e publique novamente. Mudanças na lista de e-mails são feitas apenas na política do Access. Preserve `assets.run_worker_first: true` e o binding `ASSETS` para manter os arquivos sob a mesma proteção da API.
 
@@ -29,6 +39,7 @@ Ao recriar a aplicação ou trocar de equipe, atualize os dois identificadores p
 | `PANEL_TITLE` | Variável do painel | Título da interface e da aba do navegador. |
 | `ADMIN_TOKEN` | Secret em ambos os Workers | Mesmo valor nos dois serviços. Autoriza somente as operações administrativas. |
 | `PUBLISHERS` | Secret do provedor | Lista JSON de credenciais com `id` e `token`. A identidade inicial desta instalação é `principal`. |
+| `PROVIDERS` | Durable Object do painel | Cadastro persistente dos provedores adicionais. |
 | `TOPIC` | Service Binding do painel | Serviço `private-topic` sem entrada nomeada. |
 
 Use valores aleatórios independentes gerados por um gerenciador de segredos. Para cada chave, use pelo menos 32 bytes aleatórios em hexadecimal ou base64url. O provedor aceita tokens com 32 a 256 caracteres ASCII visíveis, sem espaços. Para cadastrar publicadores, siga o [formato do provedor](https://github.com/Malnati/private-topic/blob/main/docs/devops.md#credenciais). Conceda acesso ao ID no painel. O painel não precisa das chaves de publicação.

@@ -1,7 +1,11 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "private-dashboard",
-  "main": "src/worker.js",
+  "main": "src/main.js",
+  "durable_objects": {
+    "bindings": [{ "name": "PROVIDERS", "class_name": "ProviderRegistry" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ProviderRegistry"] }],
   "compatibility_date": "2026-09-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,

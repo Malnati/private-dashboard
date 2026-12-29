@@ -1,7 +1,8 @@
+import { primary, parseProvider } from "./providers.js";
 import { hasAccess } from "./access.js";
 import { Buffer } from "node:buffer";
 
-function reply(data, status = 200) {
+export function reply(data, status = 200) {
   return Response.json(data, {
     status,
     headers: {
@@ -22,7 +23,7 @@ const errors = {
   502: "O serviço não confirmou a operação. Atualize a lista e confira as credenciais do serviço.",
   503: "Painel indisponível. Peça ao operador que confira a configuração do Worker.",
 };
-const failure = (status) => reply({ error: errors[status] }, status);
+export const failure = (status) => reply({ error: errors[status] }, status);
 const object = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 const only = (x, keys) =>
   object(x) && Object.keys(x).every((k) => keys.includes(k));
@@ -127,22 +128,23 @@ const routes = new Map([
   ],
 ]);
 
-async function admin(action, data, env) {
+export async function admin(action, data, { server, token, binding }) {
   const [validate, project] = routes.get(action);
   if (!validate(data)) return failure(400);
   try {
-    const response = await env.TOPIC.fetch(
-      new Request("https://private-topic/admin/" + action, {
-        method: "POST",
-        redirect: "manual",
-        signal: AbortSignal.timeout(12000),
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + env.ADMIN_TOKEN,
-        },
-        body: JSON.stringify(data),
-      }),
-    );
+    const request = new Request(server + "/admin/" + action, {
+      method: "POST",
+      redirect: "manual",
+      signal: AbortSignal.timeout(12000),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token,
+      },
+      body: JSON.stringify(data),
+    });
+    const response = binding
+      ? await binding.fetch(request)
+      : await fetch(request);
     if (!response.ok)
       return failure(
         [400, 404, 409].includes(response.status) ? response.status : 502,
@@ -165,14 +167,24 @@ async function handle(request, env) {
   const path = url.pathname.slice(5);
   if (path === "config" && request.method === "GET")
     return reply({ title: env.PANEL_TITLE || "Painel administrativo" });
-  const action = path.startsWith("admin/") ? path.slice(6) : "";
-  if (!routes.has(action)) return failure(404);
+  const registry = () => env.PROVIDERS.getByName("dashboard");
+  if (path === "providers" && request.method === "GET")
+    return reply({ providers: [primary, ...(await registry().list())] });
+  const scoped = path.match(/^providers\/([a-f0-9-]{36})\/admin\/(.+)$/);
+  const action = scoped
+    ? scoped[2]
+    : path.startsWith("admin/")
+      ? path.slice(6)
+      : "";
+  if (path !== "providers" && !routes.has(action)) return failure(404);
   if (request.method !== "POST") return failure(405);
   if (request.headers.get("Origin") !== url.origin) return failure(403);
   if (
-    !env.TOPIC ||
-    typeof env.ADMIN_TOKEN !== "string" ||
-    env.ADMIN_TOKEN.length < 32
+    !scoped &&
+    path !== "providers" &&
+    (!env.TOPIC ||
+      typeof env.ADMIN_TOKEN !== "string" ||
+      env.ADMIN_TOKEN.length < 32)
   )
     return failure(503);
   if (
@@ -197,7 +209,24 @@ async function handle(request, env) {
     return failure(400);
   }
   if (!object(data)) return failure(400);
-  return admin(action, data, env);
+  if (path === "providers") {
+    const provider = parseProvider(data, url.origin);
+    if (!provider)
+      return reply(
+        {
+          error:
+            "Confira o nome, a chave e os dois endereços HTTPS. Use domínios distintos, sem caminhos ou parâmetros.",
+        },
+        400,
+      );
+    return registry().register(provider);
+  }
+  if (scoped) return registry().run(scoped[1], action, data);
+  return admin(action, data, {
+    server: "https://private-topic",
+    token: env.ADMIN_TOKEN,
+    binding: env.TOPIC,
+  });
 }
 export default {
   async fetch(request, env) {
