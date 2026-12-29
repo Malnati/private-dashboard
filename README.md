@@ -11,7 +11,13 @@
 </p>
 
 <p align="center">
-  <a href="https://private-dashboard.aneety.com"><strong>Abrir painel</strong></a> ·
+  <a href="https://private-dashboard.aneety.com/">
+    <img src="docs/imagens/qr-painel.svg" alt="QR Code do Private Dashboard"><br>
+    <strong>Abrir painel</strong>
+  </a>
+</p>
+
+<p align="center">
   <a href="docs/uso.md">Guia do administrador</a> ·
   <a href="docs/operacao.md">Implantação e segurança</a>
 </p>
