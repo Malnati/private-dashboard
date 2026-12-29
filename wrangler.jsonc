@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "private-dashboard",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "keep_vars": true,
+  "routes": [
+    { "pattern": "private-dashboard.aneety.com", "custom_domain": true },
+  ],
+  "vars": { "PANEL_TITLE": "Painel administrativo" },
+  "assets": { "directory": "./dist", "run_worker_first": ["/api/*"] },
+  "services": [{ "binding": "TOPIC", "service": "private-topic" }],
+  "ratelimits": [
+    {
+      "name": "LOGIN_LIMIT",
+      "namespace_id": "57231",
+      "simple": { "limit": 5, "period": 60 },
+    },
+  ],
+}
