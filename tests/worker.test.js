@@ -203,7 +203,7 @@ for (const [action, body, status, reply] of cases) {
       const [req] = env.TOPIC.fetch.mock.calls[0].arguments;
       assert.equal(new URL(req.url).pathname, "/admin/" + action);
       assert.equal(req.method, "POST");
-      assert.equal(req.redirect, "error");
+      assert.equal(req.redirect, "manual");
       assert.ok(
         req.headers.get("Authorization") === "Bearer " + env.ADMIN_TOKEN,
       );

@@ -171,7 +171,7 @@ async function admin(action, data, env) {
     const response = await env.TOPIC.fetch(
       new Request("https://private-topic/admin/" + action, {
         method: "POST",
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(12000),
         headers: {
           "Content-Type": "application/json",
