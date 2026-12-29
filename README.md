@@ -18,7 +18,7 @@
 
 [![Visão geral dos tópicos e aparelhos com dados fictícios](docs/imagens/visao-geral.png)](docs/imagens/visao-geral.png)
 
-O [Cloudflare Access](docs/operacao.md#cloudflare-zero-trust) protege todo o domínio. Entre com a identidade autorizada e depois use a senha do painel. A sessão do Access dura 24 horas e a sessão administrativa dura 30 minutos.
+O [Cloudflare Access](docs/operacao.md#cloudflare-zero-trust) protege todo o domínio. A identificação no Access abre diretamente a visão geral do painel. A sessão dura até 24 horas.
 
 ## O que o administrador pode fazer
 
@@ -28,7 +28,7 @@ O [Cloudflare Access](docs/operacao.md#cloudflare-zero-trust) protege todo o dom
 | **Tópicos** | Buscar, cadastrar, editar, desativar e reativar. Definir validade, leitura única e IDs autorizados sem novo deploy. |
 | **Aparelhos** | Gerar convites com QR Code, aprovar vínculos, testar a entrega, consultar a confirmação de leitura e revogar aparelhos. |
 
-O painel usa o [Private Topic](https://github.com/Malnati/private-topic) como fonte de dados. O navegador conversa somente com o próprio domínio. O Worker autentica a sessão e chama as rotas administrativas por um **Service Binding**. A chave administrativa permanece nos Workers.
+O painel usa o [Private Topic](https://github.com/Malnati/private-topic) como fonte de dados. O navegador conversa somente com o próprio domínio. O Worker valida o token do Access a cada requisição e chama as rotas administrativas por um **Service Binding**. A chave administrativa permanece nos Workers.
 
 ## Desenvolvimento
 
@@ -41,7 +41,7 @@ npm run build --silent
 CHROMIUM=/usr/bin/chromium npm run test:ui --silent
 ```
 
-Os testes usam tokens assinados com chaves temporárias e simulam o serviço de chaves do Access, o provedor e o limitador de login. Os testes de interface usam Chromium com respostas locais. As imagens de exemplo são geradas com dados fictícios. Nenhuma credencial da Cloudflare é necessária para testar.
+Os testes usam tokens assinados com chaves temporárias e simulam o serviço de chaves do Access e o provedor. Os testes de interface usam Chromium com respostas locais. As imagens de exemplo são geradas com dados fictícios. Nenhuma credencial da Cloudflare é necessária para testar.
 
 ## Personalização
 

@@ -52,8 +52,7 @@ body {
   font-size: 20px;
   letter-spacing: -0.7px;
 }
-.nt .logo,
-.nt .signal {
+.nt .logo {
   display: grid;
   place-items: center;
   border-radius: 11px;
@@ -61,40 +60,6 @@ body {
   height: 38px;
   background: var(--blue);
   color: white;
-}
-.nt .signal {
-  background: #e8efff;
-  color: var(--blue);
-  width: 64px;
-  height: 64px;
-  margin-bottom: 28px;
-  border-radius: 18px;
-}
-.nt .login {
-  display: grid;
-  grid-template-columns: minmax(0, 430px);
-  justify-content: center;
-  align-items: start;
-  gap: 32px;
-  padding: 42px 0;
-}
-.nt .login form {
-  padding: 38px;
-  display: grid;
-  gap: 18px;
-  box-shadow: 0 12px 40px #1935650a;
-}
-.nt .login h1,
-.nt .login p,
-.nt .login .signal {
-  margin: 0;
-}
-.nt .login h1 {
-  font-size: 27px;
-  margin-bottom: -10px;
-}
-.nt .login form button {
-  margin-top: 8px;
 }
 .nt h1,
 .nt h2,

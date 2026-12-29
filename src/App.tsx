@@ -1,58 +1,21 @@
 import "./style.css";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ArrowRight, BellRing, LockKeyhole, LogOut } from "lucide-react";
+import { BellRing, LogOut } from "lucide-react";
 import Console from "./Console";
-import { call, describe, type Session } from "./api";
+import { call, describe } from "./api";
 
 function App() {
-  const [session, setSession] = useState<Session>();
+  const [title, setTitle] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   useEffect(() => {
-    call<Session>("session")
-      .then((s) => {
-        setSession(s);
-        document.title = s.title;
+    call<{ title: string }>("config")
+      .then(({ title }) => {
+        setTitle(title);
+        document.title = title;
       })
-      .catch(() =>
-        setError(
-          "Não foi possível abrir o painel. Confira a conexão e recarregue a página.",
-        ),
-      );
+      .catch((err) => setError(describe(err)));
   }, []);
-  function close(message: string) {
-    setSession((prev) => prev && { ...prev, authenticated: false });
-    setError(message);
-  }
-  async function login(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = e.currentTarget;
-    setBusy(true);
-    setError("");
-    try {
-      await call("login", { password: new FormData(form).get("password") });
-      form.reset();
-      setSession((prev) => prev && { ...prev, authenticated: true });
-    } catch (err) {
-      setError(describe(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function logout() {
-    setBusy(true);
-    try {
-      await call("logout", {});
-      close("");
-    } catch {
-      close(
-        "Saída não confirmada. Apague os cookies deste site antes de deixar o aparelho.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <div className="nt">
       <header>
@@ -61,43 +24,23 @@ function App() {
             <span className="logo">
               <BellRing size={21} />
             </span>
-            {session?.title || "Painel administrativo"}
+            {title || "Painel administrativo"}
           </strong>
-          {session?.authenticated && (
-            <button className="quiet" disabled={busy} onClick={logout}>
-              <LogOut size={17} />
-              Sair
-            </button>
-          )}
+          <button
+            className="quiet"
+            onClick={() => window.location.replace("/cdn-cgi/access/logout")}
+          >
+            <LogOut size={17} />
+            Sair
+          </button>
         </div>
       </header>
-      {session?.authenticated ? (
-        <Console logout={close} />
-      ) : (
-        <main className="login">
-          <form onSubmit={login}>
-            <div className="signal">
-              <LockKeyhole size={31} />
-            </div>
-            <h1>Acesso administrativo</h1>
-            <p>Entre para gerenciar tópicos e aparelhos.</p>
-            {error && <p role="alert">{error}</p>}
-            <label>
-              Senha
-              <input
-                type="password"
-                name="password"
-                autoComplete="current-password"
-                required
-                maxLength={256}
-              />
-            </label>
-            <button disabled={busy || !session}>
-              Entrar
-              <ArrowRight size={18} />
-            </button>
-          </form>
+      {error ? (
+        <main>
+          <p role="alert">{error}</p>
         </main>
+      ) : (
+        title && <Console onAccessDenied={setError} />
       )}
     </div>
   );

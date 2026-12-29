@@ -29,14 +29,13 @@ const active = "a".repeat(32),
   pending = "b".repeat(32);
 const by = (page, name) => page.getByRole("button", { name, exact: true });
 const click = (page, name) => by(page, name).click();
-async function setup(t, authenticated = true) {
+async function setup(t) {
   const page = await browser.newPage({
     viewport: { width: 1400, height: 880 },
   });
   t.after(() => page.close());
   page.setDefaultTimeout(4000);
   const state = {
-    authenticated,
     topics: [initial],
     devices: [],
     fail: {},
@@ -52,6 +51,11 @@ async function setup(t, authenticated = true) {
   await page.route("**/*", async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname;
+    if (path === "/cdn-cgi/access/logout")
+      return route.fulfill({
+        contentType: "text/html",
+        body: "Saída do Access",
+      });
     if (!path.startsWith("/api/")) {
       const file = resolve("dist", path === "/" ? "index.html" : path.slice(1));
       if (!file.startsWith(resolve("dist") + "/") || !existsSync(file))
@@ -62,6 +66,11 @@ async function setup(t, authenticated = true) {
     const data = req.postDataJSON() ?? {};
     state.calls.push(action);
     const fail = state.fail[action];
+    if (fail === "redirect")
+      return route.fulfill({
+        status: 302,
+        headers: { location: "https://example.cloudflareaccess.com/login" },
+      });
     if (fail === "offline") return route.abort();
     if (fail)
       return route.fulfill({
@@ -73,17 +82,8 @@ async function setup(t, authenticated = true) {
       (await page.evaluate(() => Math.floor(Date.now() / 1000))) +
       (action === "test" ? 120 : 60);
     switch (action) {
-      case "session":
-        json = {
-          authenticated: state.authenticated,
-          title: "Painel administrativo",
-        };
-        break;
-      case "login":
-        state.authenticated = true;
-        break;
-      case "logout":
-        state.authenticated = false;
+      case "config":
+        json = { title: "Painel administrativo" };
         break;
       case "topics/list":
         json = { topics: state.topics };
@@ -138,33 +138,41 @@ async function screenshot(page, name) {
     });
   }
 }
-test("acesso, falhas de sessão, bloqueio e saída", async (t) => {
-  const { page, state, open } = await setup(t, false);
-  state.fail.session = "offline";
+test("Zero Trust abre o painel sem formulário e Sair usa o Access", async (t) => {
+  const { page, state, open } = await setup(t);
   await open();
-  await page.getByRole("alert").waitFor();
-  delete state.fail.session;
-  await open();
-  const password = page.getByLabel("Senha");
-  await password.waitFor();
-  for (const status of [401, 429, "offline"]) {
-    state.fail.login = status;
-    await password.fill("senha fictícia");
-    await click(page, "Entrar");
-    await page.getByRole("alert").waitFor();
-  }
-  delete state.fail.login;
-  await password.fill("senha fictícia");
-  await click(page, "Entrar");
   await by(page, "Tópicos").waitFor();
+  await page.getByText("private", { exact: true }).first().waitFor();
+  assert.deepEqual(state.calls.slice().sort(), [
+    "config",
+    "list",
+    "topics/list",
+  ]);
+  assert.equal(await page.locator("input[type=password]").count(), 0);
   assert.equal(
     await page.evaluate(() => localStorage.length + sessionStorage.length),
     0,
   );
   await click(page, "Sair");
-  await password.waitFor();
-  assert.equal(state.authenticated, false);
+  await page.waitForURL(origin + "/cdn-cgi/access/logout");
+  assert.equal(await page.locator(".console").count(), 0);
 });
+for (const failure of ["offline", 403, "redirect"]) {
+  test("falha ao abrir a configuração • " + failure, async (t) => {
+    const { page, state, open } = await setup(t);
+    state.fail.config = failure;
+    await open();
+    await page.getByRole("alert").waitFor();
+    assert.equal(
+      await page.locator(".console, input[type=password]").count(),
+      0,
+    );
+    assert.deepEqual(state.calls, ["config"]);
+    delete state.fail.config;
+    await page.reload();
+    await by(page, "Tópicos").waitFor();
+  });
+}
 test("resumo, busca, lista vazia, recuperação de falhas e expiração", async (t) => {
   const { page, state, open } = await setup(t);
   state.topics = [
@@ -202,7 +210,8 @@ test("resumo, busca, lista vazia, recuperação de falhas e expiração", async 
   await page.getByRole("alert").waitFor({ state: "hidden" });
   state.fail["topics/list"] = 401;
   await click(page, "Atualizar");
-  await page.getByLabel("Senha").waitFor();
+  await page.getByText(/Cloudflare Access/).waitFor();
+  assert.equal(await page.locator(".console, input[type=password]").count(), 0);
 });
 test("tópicos, TTL, leitura, permissões, desativação e reativação", async (t) => {
   const { page, state, open } = await setup(t);
@@ -382,14 +391,24 @@ test("ações recusadas ou offline preservam a política e a confirmação do ap
     assert.equal(state.devices.length, 1);
   }
 });
-for (const code of ["offline", 502]) {
-  test("saída não confirmada • " + code, async (t) => {
-    const { page, state, open } = await setup(t);
-    await open();
-    await by(page, "Tópicos").waitFor();
-    state.fail.logout = code;
-    await click(page, "Sair");
-    await page.getByText(/Saída não confirmada/).waitFor();
-    assert.equal(await page.locator(".console").count(), 0);
-  });
+for (const failure of [403, "redirect"]) {
+  test(
+    "perda de acesso oculta os dados sem reenviar a operação • " + failure,
+    async (t) => {
+      const { page, state, open } = await setup(t);
+      await open();
+      await page.getByText("private", { exact: true }).first().waitFor();
+      state.fail["topics/list"] = failure;
+      await click(page, "Atualizar");
+      await page.getByText(/Cloudflare Access/).waitFor();
+      assert.equal(
+        await page.locator(".console, input[type=password]").count(),
+        0,
+      );
+      assert.equal(
+        state.calls.filter((action) => action === "topics/list").length,
+        2,
+      );
+    },
+  );
 }

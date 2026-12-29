@@ -1,62 +1,24 @@
-import { accessSubject } from "./access.js";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { hasAccess } from "./access.js";
 import { Buffer } from "node:buffer";
 
-const cookieName = "__Host-dashboard";
-const lifetime = 1800;
-const now = () => Math.floor(Date.now() / 1000);
-const equal = (a, b) => {
-  if (typeof a !== "string" || typeof b !== "string") return false;
-  const left = Buffer.from(a),
-    right = Buffer.from(b);
-  return left.length === right.length && timingSafeEqual(left, right);
-};
-function sign(expires, env, subject) {
-  return createHmac("sha256", env.SESSION_SECRET)
-    .update(JSON.stringify([env.DASHBOARD_PASSWORD, subject, String(expires)]))
-    .digest("base64url");
-}
-function authenticated(request, env, subject) {
-  const cookie = request.headers
-    .get("Cookie")
-    ?.split(/;\s*/)
-    .find((s) => s.startsWith(cookieName + "="));
-  if (!cookie || !env.SESSION_SECRET || !env.DASHBOARD_PASSWORD) return false;
-  const [expires, signature, extra] = cookie
-    .slice(cookieName.length + 1)
-    .split(".");
-  return (
-    extra === undefined &&
-    /^\d+$/.test(expires) &&
-    Number(expires) > now() &&
-    equal(signature, sign(expires, env, subject))
-  );
-}
-function reply(data, status = 200, cookie) {
-  const headers = {
-    "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
-  };
-  if (cookie !== undefined)
-    headers["Set-Cookie"] =
-      cookieName +
-      "=" +
-      cookie +
-      "; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=" +
-      (cookie ? lifetime : 0);
-  return Response.json(data, { status, headers });
+function reply(data, status = 200) {
+  return Response.json(data, {
+    status,
+    headers: {
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+    },
+  });
 }
 const errors = {
   400: "Dados inválidos. Confira os campos e os IDs dos publicadores.",
-  401: "Acesso recusado. Confira a senha e entre novamente.",
   403: "Origem não autorizada. Abra o painel pelo endereço oficial.",
   404: "Registro ou rota indisponível. Atualize a lista.",
   405: "Método inválido. Recarregue a página.",
   409: "Tópico já cadastrado. Escolha outro nome.",
   413: "Dados muito extensos. Reduza o conteúdo e tente novamente.",
   415: "Formato inválido. Envie os dados em JSON.",
-  429: "Muitas tentativas. Aguarde um minuto antes de entrar.",
   502: "O serviço não confirmou a operação. Atualize a lista e confira as credenciais do serviço.",
   503: "Painel indisponível. Peça ao operador que confira a configuração do Worker.",
 };
@@ -193,7 +155,7 @@ async function admin(action, data, env) {
   }
 }
 
-async function handle(request, env, subject) {
+async function handle(request, env) {
   const url = new URL(request.url);
   if (!url.pathname.startsWith("/api/")) {
     if (!["GET", "HEAD"].includes(request.method)) return failure(405);
@@ -201,29 +163,18 @@ async function handle(request, env, subject) {
   }
   if (url.search) return failure(404);
   const path = url.pathname.slice(5);
-  if (path === "session" && request.method === "GET")
-    return reply({
-      title: env.PANEL_TITLE || "Painel administrativo",
-      authenticated: authenticated(request, env, subject),
-    });
+  if (path === "config" && request.method === "GET")
+    return reply({ title: env.PANEL_TITLE || "Painel administrativo" });
+  const action = path.startsWith("admin/") ? path.slice(6) : "";
+  if (!routes.has(action)) return failure(404);
   if (request.method !== "POST") return failure(405);
   if (request.headers.get("Origin") !== url.origin) return failure(403);
-  const action = path.startsWith("admin/") ? path.slice(6) : "";
-  if (!routes.has(action) && path !== "login" && path !== "logout")
-    return failure(404);
-  if (path === "logout") return reply({ ok: true }, 200, "");
   if (
     !env.TOPIC ||
-    !env.LOGIN_LIMIT ||
-    ![env.DASHBOARD_PASSWORD, env.SESSION_SECRET, env.ADMIN_TOKEN].every(
-      (k) => typeof k === "string" && k.length >= 32,
-    )
+    typeof env.ADMIN_TOKEN !== "string" ||
+    env.ADMIN_TOKEN.length < 32
   )
     return failure(503);
-  if (path === "login") {
-    const key = request.headers.get("CF-Connecting-IP") || "local";
-    if (!(await env.LOGIN_LIMIT.limit({ key })).success) return failure(429);
-  } else if (!authenticated(request, env, subject)) return failure(401);
   if (
     request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !==
     "application/json"
@@ -246,26 +197,12 @@ async function handle(request, env, subject) {
     return failure(400);
   }
   if (!object(data)) return failure(400);
-  if (path === "login") {
-    if (
-      !only(data, ["password"]) ||
-      !equal(data.password, env.DASHBOARD_PASSWORD)
-    )
-      return failure(401);
-    const expires = now() + lifetime;
-    return reply(
-      { ok: true },
-      200,
-      expires + "." + sign(expires, env, subject),
-    );
-  }
   return admin(action, data, env);
 }
 export default {
   async fetch(request, env) {
     try {
-      const subject = await accessSubject(request, env);
-      if (!subject)
+      if (!(await hasAccess(request, env)))
         return reply(
           {
             error:
@@ -273,7 +210,7 @@ export default {
           },
           403,
         );
-      return await handle(request, env, subject);
+      return await handle(request, env);
     } catch {
       return failure(503);
     }

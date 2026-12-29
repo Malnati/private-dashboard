@@ -117,9 +117,9 @@ function TopicEditor({
   );
 }
 export default function Console({
-  logout,
+  onAccessDenied,
 }: {
-  logout: (message: string) => void;
+  onAccessDenied: (message: string) => void;
 }) {
   const [page, setPage] = useState(0);
   const [topics, setTopics] = useState<Topic[]>([]);
@@ -137,8 +137,8 @@ export default function Console({
   const admin = <T,>(path: string, data: unknown = {}) =>
     call<T>("admin/" + path, data);
   function failed(err: unknown) {
-    if (err instanceof ApiError && err.status === 401)
-      logout("Sua sessão expirou. Entre novamente.");
+    if (err instanceof ApiError && err.status === 403)
+      onAccessDenied(err.message);
     else setError(describe(err));
   }
   async function load() {

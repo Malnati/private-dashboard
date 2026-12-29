@@ -288,9 +288,6 @@
   background: #fff0f2;
 }
 @media (max-width: 640px) {
-  .nt .login form {
-    padding: 24px;
-  }
   .nt .bar > strong {
     font-size: 16px;
   }
