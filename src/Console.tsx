@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
+  Server,
   LayoutDashboard,
   Hash,
   Smartphone,
@@ -17,6 +18,8 @@ import {
   Radio,
 } from "lucide-react";
 import {
+  admin,
+  type Provider,
   ApiError,
   call,
   describe,
@@ -25,18 +28,26 @@ import {
   type Invite,
   type Receipt,
 } from "./api";
+import { Providers, ProviderSelect } from "./Providers";
 import "./console.css";
+type ListedTopic = Topic & { provider: Provider };
+type ListedDevice = Device & { provider: Provider };
 
 const nav = [
   ["Visão geral", LayoutDashboard],
   ["Tópicos", Hash],
   ["Aparelhos", Smartphone],
+  ["Provedores", Server],
 ] as const;
 const group = (id: string) => id.match(/.{4}/g)?.join(" ");
 const now = () => Math.floor(Date.now() / 1000);
 const duration = (n: number) =>
   n % 3600 === 0 ? n / 3600 + " h" : n % 60 === 0 ? n / 60 + " min" : n + " s";
-type Decision = { type: "disable" | "approve" | "revoke"; target: string };
+type Decision = {
+  type: "disable" | "approve" | "revoke";
+  target: string;
+  provider: Provider;
+};
 const labels = {
   disable: "desativação",
   approve: "aprovação",
@@ -44,10 +55,12 @@ const labels = {
 };
 function TopicEditor({
   topic,
+  providers,
   submit,
   cancel,
 }: {
-  topic: Topic | null;
+  topic: ListedTopic | null;
+  providers: Provider[];
   submit: (e: FormEvent<HTMLFormElement>) => void;
   cancel: () => void;
 }) {
@@ -57,6 +70,11 @@ function TopicEditor({
         <Hash />
         {topic ? "Editar tópico" : "Novo tópico"}
       </h2>
+      {topic ? (
+        <strong className="full">Provedor · {topic.provider.name}</strong>
+      ) : (
+        <ProviderSelect providers={providers} value="default" />
+      )}
       <label>
         Nome do tópico
         <input
@@ -122,11 +140,11 @@ export default function Console({
   onAccessDenied: (message: string) => void;
 }) {
   const [page, setPage] = useState(0);
-  const [topics, setTopics] = useState<Topic[]>([]);
-  const [devices, setDevices] = useState<Device[]>([]);
+  const [topics, setTopics] = useState<ListedTopic[]>([]);
+  const [devices, setDevices] = useState<ListedDevice[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [query, setQuery] = useState("");
-  const [editing, setEditing] = useState<Topic | null>();
+  const [editing, setEditing] = useState<ListedTopic | null>();
   const [decision, setDecision] = useState<Decision>();
   const [invite, setInvite] = useState<Invite>();
   const [receipt, setReceipt] = useState<Receipt>();
@@ -134,21 +152,63 @@ export default function Console({
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const admin = <T,>(path: string, data: unknown = {}) =>
-    call<T>("admin/" + path, data);
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [deviceProvider, setDeviceProvider] = useState("default");
+  const [unavailable, setUnavailable] = useState<Provider[]>([]);
+  const selected = providers.find((p) => p.id === deviceProvider);
   function failed(err: unknown) {
     if (err instanceof ApiError && err.status === 403)
       onAccessDenied(err.message);
     else setError(describe(err));
   }
-  async function load() {
-    const [t, d] = await Promise.all([
-      admin<{ topics: Topic[] }>("topics/list"),
-      admin<{ devices: Device[] }>("list"),
-    ]);
-    setTopics(t.topics);
-    setDevices(d.devices);
+  async function load(registered?: Provider) {
+    const entries = registered
+      ? [registered, ...providers]
+      : (await call<{ providers: Provider[] }>("providers")).providers;
+    setProviders(entries);
+    const results = await Promise.all(
+      entries.map(async (provider) => {
+        const [t, d] = await Promise.allSettled([
+          admin<{ topics: Topic[] }>(provider.id, "topics/list"),
+          admin<{ devices: Device[] }>(provider.id, "list"),
+        ]);
+        for (const result of [t, d]) {
+          if (
+            result.status === "rejected" &&
+            result.reason instanceof ApiError &&
+            result.reason.status === 403
+          )
+            throw result.reason;
+        }
+        if (t.status === "rejected" || d.status === "rejected")
+          return { topics: [], devices: [], failed: provider };
+        return {
+          topics: t.value.topics.map((t) => ({ ...t, provider })),
+          devices: d.value.devices.map((d) => ({ ...d, provider })),
+        };
+      }),
+    );
+    setUnavailable(
+      results.flatMap((result) => (result.failed ? [result.failed] : [])),
+    );
+    setTopics(results.flatMap((result) => result.topics));
+    setDevices(results.flatMap((result) => result.devices));
     setLoaded(true);
+  }
+  function register(form: FormData) {
+    void run(async () => {
+      const { provider } = await call<{ provider: Provider }>(
+        "providers",
+        Object.fromEntries(form),
+      );
+      setAdding(false);
+      setDeviceProvider(provider.id);
+      setNote(
+        "Provedor cadastrado. Leia o QR Code de " + provider.name + " no PWA.",
+      );
+      await load(provider);
+    });
   }
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -192,10 +252,14 @@ export default function Console({
         return;
       }
       try {
-        const result = await admin<{ opened: boolean }>("receipt", {
-          device: r.device,
-          id: r.id,
-        });
+        const result = await admin<{ opened: boolean }>(
+          deviceProvider,
+          "receipt",
+          {
+            device: r.device,
+            id: r.id,
+          },
+        );
         if (stopped) return;
         if (result.opened) {
           setReceipt(undefined);
@@ -215,8 +279,9 @@ export default function Console({
       stopped = true;
       clearTimeout(timer);
     };
-  }, [receipt]);
+  }, [receipt, deviceProvider]);
   function reset() {
+    setAdding(false);
     setEditing(undefined);
     setDecision(undefined);
     setInvite(undefined);
@@ -229,9 +294,14 @@ export default function Console({
     setPage(index);
     setQuery("");
   }
-  function mutate(path: string, data: unknown, message: string) {
+  function mutate(
+    providerId: string,
+    path: string,
+    data: unknown,
+    message: string,
+  ) {
     void run(async () => {
-      await admin(path, data);
+      await admin(providerId, path, data);
       reset();
       setQuery("");
       setNote(message);
@@ -270,6 +340,7 @@ export default function Console({
       publisherIds,
     };
     mutate(
+      editing?.provider.id ?? String(form.get("provider")),
       editing ? "topics/update" : "topics/create",
       topic,
       editing
@@ -283,6 +354,7 @@ export default function Console({
     const { type, target } = decision;
     if (type === "disable")
       return mutate(
+        decision.provider.id,
         "topics/disable",
         { name: target },
         "Tópico desativado. As entregas pendentes foram preservadas.",
@@ -299,6 +371,7 @@ export default function Console({
       return;
     }
     mutate(
+      decision.provider.id,
       type,
       { device: target },
       type === "approve" ? "Aparelho aprovado." : "Aparelho revogado.",
@@ -313,8 +386,11 @@ export default function Console({
     ["Tópicos ativos", topics.filter((t) => t.enabled).length, Hash],
     [
       "Publicadores autorizados",
-      new Set(topics.filter((t) => t.enabled).flatMap((t) => t.publisherIds))
-        .size,
+      new Set(
+        topics
+          .filter((t) => t.enabled)
+          .flatMap((t) => t.publisherIds.map((id) => t.provider.id + "/" + id)),
+      ).size,
       UsersRound,
     ],
     ["Aparelhos ativos", devices.filter((d) => !d.pending).length, Smartphone],
@@ -322,8 +398,12 @@ export default function Console({
   ] as const;
   const matches = (...values: string[]) =>
     values.join(" ").toLowerCase().includes(query.trim().toLowerCase());
-  const filtered = topics.filter((t) => matches(t.name, ...t.publisherIds));
-  const hardware = devices.filter((d) => matches(d.id, group(d.id) || ""));
+  const filtered = topics.filter((t) =>
+    matches(t.name, t.provider.name, t.provider.server, ...t.publisherIds),
+  );
+  const hardware = devices.filter(
+    (d) => d.provider.id === deviceProvider && matches(d.id, group(d.id) || ""),
+  );
   const cancel = (
     <button type="button" className="quiet" onClick={reset}>
       Cancelar
@@ -351,7 +431,7 @@ export default function Console({
           <h1>{nav[page][0]}</h1>
           <button
             className="quiet"
-            disabled={busy || editing !== undefined || !!decision}
+            disabled={busy || adding || editing !== undefined || !!decision}
             onClick={() => run(load)}
           >
             <RefreshCw size={16} />
@@ -360,8 +440,39 @@ export default function Console({
         </div>
         {error && <p role="alert">{error}</p>}
         {note && <p role="status">{note}</p>}
-        {loaded && (
+        {unavailable.length > 0 && page !== 3 && (
+          <p role="alert">
+            Dados indisponíveis para {unavailable.map((p) => p.name).join(", ")}
+            . Confira o acesso e atualize a lista.
+          </p>
+        )}
+        {loaded && page === 3 && (
           <fieldset className="surface" disabled={busy}>
+            <Providers
+              providers={providers}
+              adding={adding}
+              start={() => {
+                reset();
+                setAdding(true);
+              }}
+              cancel={reset}
+              save={register}
+              busy={busy}
+            />
+          </fieldset>
+        )}
+        {loaded && page !== 3 && (
+          <fieldset className="surface" disabled={busy}>
+            {page === 2 && (
+              <ProviderSelect
+                providers={providers}
+                value={deviceProvider}
+                onChange={(id) => {
+                  navigate(2);
+                  setDeviceProvider(id);
+                }}
+              />
+            )}
             {overview ? (
               <>
                 <div className="numbers">
@@ -389,7 +500,7 @@ export default function Console({
                     aria-label="Pesquisar"
                     placeholder={
                       page === 1
-                        ? "Pesquisar tópico ou publicador"
+                        ? "Tópico, provedor ou publicador"
                         : "Pesquisar aparelho"
                     }
                     type="search"
@@ -411,11 +522,16 @@ export default function Console({
                       </button>
                     )
                   : !decision &&
-                    !invite && (
+                    !invite &&
+                    selected &&
+                    !unavailable.some((p) => p.id === deviceProvider) && (
                       <button
                         onClick={() =>
                           run(async () => {
-                            const value = await admin<Invite>("pair");
+                            const value = await admin<Invite>(
+                              deviceProvider,
+                              "pair",
+                            );
                             setClock(now());
                             setInvite(value);
                           })
@@ -428,12 +544,19 @@ export default function Console({
               </div>
             )}
             {editing !== undefined && (
-              <TopicEditor topic={editing} submit={submit} cancel={reset} />
+              <TopicEditor
+                providers={providers}
+                topic={editing}
+                submit={submit}
+                cancel={reset}
+              />
             )}
             {decision && (
               <form className="editor" onSubmit={confirm}>
                 <div className="full">
-                  <strong>Confirmar {labels[decision.type]}</strong>
+                  <strong>
+                    Confirmar {labels[decision.type]} · {decision.provider.name}
+                  </strong>
                   {decision.type === "disable" ? (
                     <p>
                       Suspender novos envios para <b>{decision.target}</b>? As
@@ -501,13 +624,16 @@ export default function Console({
                 filtered.length ? (
                   <div className="listing">
                     {filtered.slice(0, overview ? 6 : undefined).map((t) => (
-                      <article key={t.name}>
+                      <article key={t.provider.id + "/" + t.name}>
                         <div className="subject">
                           <span className="symbol">
                             <Hash size={19} />
                           </span>
                           <div>
                             <strong>{t.name}</strong>
+                            <small className="provider-name">
+                              Provedor · {t.provider.name}
+                            </small>
                             <small>
                               {duration(t.ttlSeconds)} ·{" "}
                               {t.once ? "Leitura única" : "Releitura"} ·{" "}
@@ -546,9 +672,11 @@ export default function Console({
                                   t.enabled
                                     ? choose({
                                         type: "disable",
+                                        provider: t.provider,
                                         target: t.name,
                                       })
                                     : mutate(
+                                        t.provider.id,
                                         "topics/update",
                                         { name: t.name, enabled: true },
                                         "Tópico reativado.",
@@ -585,7 +713,11 @@ export default function Console({
                           d.confirmed === 1 && (
                             <button
                               onClick={() =>
-                                choose({ type: "approve", target: d.id })
+                                choose({
+                                  type: "approve",
+                                  provider: d.provider,
+                                  target: d.id,
+                                })
                               }
                             >
                               <ShieldCheck size={17} />
@@ -602,7 +734,9 @@ export default function Console({
                                   ...(await admin<{
                                     id: string;
                                     expires: number;
-                                  }>("test", { device: d.id })),
+                                  }>(d.provider.id, "test", {
+                                    device: d.id,
+                                  })),
                                   device: d.id,
                                 }),
                               )
@@ -615,7 +749,11 @@ export default function Console({
                         <button
                           className="quiet danger"
                           onClick={() =>
-                            choose({ type: "revoke", target: d.id })
+                            choose({
+                              type: "revoke",
+                              provider: d.provider,
+                              target: d.id,
+                            })
                           }
                         >
                           Revogar

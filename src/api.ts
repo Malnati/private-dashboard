@@ -46,3 +46,20 @@ export async function call<T>(path: string, data?: unknown): Promise<T> {
     );
   return result;
 }
+
+export type Provider = {
+  id: string;
+  name: string;
+  server: string;
+  pwa: string;
+};
+
+export function admin<T>(
+  providerId: string,
+  action: string,
+  data: unknown = {},
+) {
+  const prefix =
+    providerId === "default" ? "" : "providers/" + providerId + "/";
+  return call<T>(prefix + "admin/" + action, data);
+}
