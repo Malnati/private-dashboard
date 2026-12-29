@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import worker from "../src/worker.js";
 
+import { assertion, certs, config, header } from "./access-fixture.js";
+mock.method(globalThis, "fetch", async (url) => certs(url));
+
 const origin = "https://example.test";
 const token = () => randomBytes(32).toString("hex");
 const device = "a".repeat(32),
@@ -31,6 +34,7 @@ const cases = [
 ];
 function setup() {
   const env = {
+    ...config,
     PANEL_TITLE: "Central",
     DASHBOARD_PASSWORD: token(),
     ADMIN_TOKEN: token(),
@@ -46,6 +50,7 @@ function setup() {
         headers: {
           "Content-Type": "application/json",
           Origin: origin,
+          [header]: assertion,
           Cookie: cookie,
           "CF-Connecting-IP": "192.0.2.1",
           ...options.headers,
@@ -102,7 +107,7 @@ test("sessão, identidade visual e saída", async () => {
 });
 test("validade de 30 minutos e rotação da senha", async (t) => {
   const { env, request, login } = setup();
-  t.mock.timers.enable({ apis: ["Date"], now: 1750000000000 });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const cookie = await login();
   const valid = async () =>
     (await (await request("session", {}, cookie, { method: "GET" })).json())

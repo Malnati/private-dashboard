@@ -2,7 +2,9 @@
 
 # Administrar a caixa
 
-Abra [private-dashboard.aneety.com](https://private-dashboard.aneety.com) e use a senha do painel. A sessão dura 30 minutos. Ao terminar, selecione **Sair**. Se aparecer um aviso de falha ao sair, limpe os cookies do domínio.
+1. Abra [private-dashboard.aneety.com](https://private-dashboard.aneety.com). Se o Cloudflare Access pedir identificação, entre com o e-mail autorizado e conclua a verificação. A sessão do Access dura até 24 horas.
+2. Digite a senha exclusiva do painel. A sessão administrativa dura 30 minutos e só vale para a identidade que entrou. Se a sessão do Access expirar, recarregue a página para se identificar novamente.
+3. Ao terminar, selecione **Sair** para encerrar a sessão do painel. Em aparelho compartilhado, encerre também a [sessão do Cloudflare Access](https://private-dashboard.aneety.com/cdn-cgi/access/logout). Se a saída falhar, limpe os cookies do site antes de deixar o aparelho.
 
 ## Liberar a primeira publicação
 

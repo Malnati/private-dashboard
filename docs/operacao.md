@@ -4,17 +4,28 @@
 
 ```mermaid
 flowchart LR
-  A["Navegador"] -->|"HTTPS · cookie de sessão"| B["private-dashboard"]
+  A["Navegador"] -->|"HTTPS"| Z["Cloudflare Access"]
+  Z -->|"JWT do Access"| B["private-dashboard"]
   B -->|"TOPIC · Service Binding"| C["private-topic"]
   C --> D["Mailbox · SQLite"]
 ```
 
 O endereço público é [private-dashboard.aneety.com](https://private-dashboard.aneety.com). O Worker usa o serviço padrão de `private-topic` na mesma conta. O provedor administra os dados e as permissões. O painel encaminha somente as dez operações permitidas em [worker.js](../src/worker.js). Não há proxy para publicação de mensagens nem para o protocolo do leitor.
 
+## Cloudflare Zero Trust
+
+Em **Zero Trust → Access → Applications**, mantenha a aplicação **Self-hosted** `private-dashboard` em todo o domínio `private-dashboard.aneety.com`, sem restringir o caminho. A política **Allow** existente seleciona o e-mail do administrador. Gerencie a lista de pessoas no Access. A sessão da aplicação é de 24 horas. Mantenha desativados o bypass de preflight, as URLs de prévia e o subdomínio `workers.dev`.
+
+O Worker processa todas as requisições antes de entregar HTML, recursos estáticos ou API. [A verificação](../src/access.js) usa as chaves públicas da equipe em `/cdn-cgi/access/certs` para conferir a assinatura RS256 de `Cf-Access-Jwt-Assertion`, o emissor, a audiência da aplicação, a validade e a identidade. O cookie de sessão local fica vinculado ao identificador `sub` assinado. A primeira entrada após esta atualização exige novamente a senha do painel.
+
+Ao recriar a aplicação ou trocar de equipe, atualize os dois identificadores públicos em [wrangler.jsonc](../wrangler.jsonc) e publique novamente. Mudanças na lista de e-mails são feitas apenas na política do Access. Preserve `assets.run_worker_first: true` e o binding `ASSETS` para manter os arquivos sob a mesma proteção da API.
+
 ## Configuração
 
 | Identificador | Local | Função |
 | --- | --- | --- |
+| `ACCESS_TEAM_DOMAIN` | Variável do painel | Domínio da equipe do Access, sem protocolo ou caminho. |
+| `ACCESS_AUD` | Variável do painel | **Application Audience (AUD) Tag** da aplicação, disponível no Zero Trust. |
 | `PANEL_TITLE` | Variável do painel | Título da interface e da aba do navegador. |
 | `DASHBOARD_PASSWORD` | Secret do painel | Senha exclusiva do operador. |
 | `SESSION_SECRET` | Secret do painel | Chave independente para assinar o cookie de sessão. |
@@ -40,12 +51,17 @@ CHROMIUM=/usr/bin/chromium npm run test:ui --silent
 npm run deploy --silent
 ```
 
-Para recriar as capturas com dados simulados, execute `CAPTURE_DOCS=1 npm run test:ui --silent`. Os testes não acessam a conta Cloudflare. Para validar a publicação, abra o domínio, entre, confira as duas listas e saia. Se necessário, reative a versão anterior em **Deployments** e confira os vínculos e secrets dessa versão.
+Para recriar as capturas com dados simulados, execute `CAPTURE_DOCS=1 npm run test:ui --silent`. Os testes locais usam uma chave temporária, um serviço de chaves simulado e o runtime Miniflare. Não crie exceções de acesso para testes.
+
+Após publicar, abra uma janela privativa e confirme que tanto a raiz quanto `/api/session` exigem identificação no Access. Entre com a identidade autorizada, use a senha do painel, confira as duas listas e saia. Se necessário, reative a versão anterior em **Deployments** e confira os vínculos e secrets dessa versão.
 
 ## Diagnóstico
 
 | Sintoma | Ação |
 | --- | --- |
+| O Access recusa a identidade | Confira o e-mail autorizado, a política da aplicação e o domínio. |
+| O Worker retorna 403 após a identificação | Confira o domínio da equipe e o AUD da aplicação. Renove a sessão do Access. |
+| O Worker retorna 503 | Confira as variáveis, os bindings e a disponibilidade das chaves públicas do Access. |
 | Entrada recusada ou sessão expirada | Confira a senha e o domínio. Após várias tentativas, aguarde um minuto. |
 | Lista indisponível | Confira o binding `TOPIC` e a correspondência de `ADMIN_TOKEN`. Aguarde a propagação após um deploy. |
 | Atualização recusada | Verifique nome, validade e IDs provisionados no provedor. Recarregue antes de repetir. |
