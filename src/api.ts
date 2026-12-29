@@ -6,7 +6,6 @@ export type Topic = {
   publisherIds: string[];
 };
 export type Device = { id: string; pending: number | null; confirmed: 0 | 1 };
-export type Session = { title: string; authenticated: boolean };
 export type Invite = { code: string; expires: number };
 export type Receipt = { id: string; device: string; expires: number };
 
@@ -26,10 +25,19 @@ export async function call<T>(path: string, data?: unknown): Promise<T> {
   const response = await fetch("/api/" + path, {
     method: data === undefined ? "GET" : "POST",
     cache: "no-store",
-    redirect: "error",
+    redirect: "manual",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
   });
+  if (
+    response.type === "opaqueredirect" ||
+    response.status === 401 ||
+    response.status === 403
+  )
+    throw new ApiError(
+      "Acesso interrompido. Recarregue a página para entrar pelo Cloudflare Access.",
+      403,
+    );
   const result = await response.json();
   if (!response.ok)
     throw new ApiError(

@@ -5,13 +5,7 @@ const binary = (name) => resolve("node_modules/.bin", name);
 function run(file, args, help, report = false) {
   const env = { ...process.env, WRANGLER_SEND_METRICS: "false" };
   if (file !== binary("wrangler")) {
-    for (const key of [
-      "CLOUDFLARE_API_TOKEN",
-      "CLOUDFLARE_KEY",
-      "ADMIN_TOKEN",
-      "SESSION_SECRET",
-      "DASHBOARD_PASSWORD",
-    ])
+    for (const key of ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_KEY", "ADMIN_TOKEN"])
       delete env[key];
   }
   const result = spawnSync(file, args, { encoding: "utf8", env });

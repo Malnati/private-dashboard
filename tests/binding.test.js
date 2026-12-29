@@ -14,6 +14,7 @@ test("deploy • o Worker protege todos os arquivos, sem subdomínio ou prévias
   assert.ok(!error);
   assert.equal(deployment.assets.run_worker_first, true);
   assert.equal(deployment.assets.binding, "ASSETS");
+  assert.equal(deployment.ratelimits, undefined);
   assert.equal(deployment.workers_dev, false);
   assert.equal(deployment.preview_urls, false);
   assert.match(
@@ -26,8 +27,6 @@ test("runtime Workers • encaminha pelo binding, filtra erros e impede redireci
   const token = () => randomBytes(32).toString("hex");
   const bindings = {
     ...config,
-    DASHBOARD_PASSWORD: token(),
-    SESSION_SECRET: token(),
     ADMIN_TOKEN: token(),
   };
   const bundle = await build({
@@ -50,12 +49,6 @@ test("runtime Workers • encaminha pelo binding, filtra erros e impede redireci
           compatibilityDate: "2026-09-01",
           compatibilityFlags: ["nodejs_compat"],
           bindings,
-          ratelimits: {
-            LOGIN_LIMIT: {
-              namespace_id: "57231",
-              simple: { limit: 5, period: 60 },
-            },
-          },
           serviceBindings: {
             TOPIC: "provider",
             ASSETS: async () => new Response("dashboard"),
@@ -80,19 +73,18 @@ test("runtime Workers • encaminha pelo binding, filtra erros e impede redireci
   );
   t.after(() => mf.dispose());
   const origin = "https://panel.test";
-  function post(action, data = {}, cookie = "") {
+  function post(action, data = {}) {
     return mf.dispatchFetch(origin + "/api/" + action, {
       method: "POST",
       headers: {
         Origin: origin,
         "Content-Type": "application/json",
-        Cookie: cookie,
         [header]: assertion,
       },
       body: JSON.stringify(data),
     });
   }
-  for (const path of ["/", "/api/session", "/api/login"]) {
+  for (const path of ["/", "/api/config", "/api/admin/list"]) {
     assert.equal((await mf.dispatchFetch(origin + path)).status, 403);
     assert.equal(
       (
@@ -119,20 +111,17 @@ test("runtime Workers • encaminha pelo binding, filtra erros e impede redireci
         405,
       );
   }
-  const login = await post("login", { password: bindings.DASHBOARD_PASSWORD });
-  assert.equal(login.status, 200);
-  const cookie = login.headers.get("Set-Cookie").split(";")[0];
-  assert.equal((await post("admin/list")).status, 401);
-  assert.equal((await post("admin/list", {}, cookie + "x")).status, 401);
-  assert.deepEqual(await (await post("admin/topics/list", {}, cookie)).json(), {
+  for (const path of ["login", "logout"])
+    assert.equal((await post(path)).status, 404);
+  assert.deepEqual(await (await post("admin/topics/list")).json(), {
     topics: [],
   });
-  assert.deepEqual(await (await post("admin/list", {}, cookie)).json(), {
+  assert.deepEqual(await (await post("admin/list")).json(), {
     devices: [],
   });
-  assert.equal((await post("admin/pair", {}, cookie)).status, 502);
+  assert.equal((await post("admin/pair")).status, 502);
   assert.equal(
-    (await post("admin/test", { device: "a".repeat(32) }, cookie)).status,
+    (await post("admin/test", { device: "a".repeat(32) })).status,
     502,
   );
 });

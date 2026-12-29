@@ -21,11 +21,4 @@
     "run_worker_first": true,
   },
   "services": [{ "binding": "TOPIC", "service": "private-topic" }],
-  "ratelimits": [
-    {
-      "name": "LOGIN_LIMIT",
-      "namespace_id": "57231",
-      "simple": { "limit": 5, "period": 60 },
-    },
-  ],
 }

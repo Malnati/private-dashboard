@@ -2,7 +2,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 
 // Only the operator's configured Access team can supply verification keys.
 let cached;
-export async function accessSubject(request, env) {
+export async function hasAccess(request, env) {
   const { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: audience } = env;
   if (
     typeof team !== "string" ||
@@ -12,7 +12,7 @@ export async function accessSubject(request, env) {
   )
     throw new Error("Confira ACCESS_TEAM_DOMAIN e ACCESS_AUD no Worker.");
   const token = request.headers.get("Cf-Access-Jwt-Assertion");
-  if (!token) return null;
+  if (!token) return false;
   const issuer = "https://" + team;
   if (cached?.issuer !== issuer) {
     cached = {
@@ -27,11 +27,11 @@ export async function accessSubject(request, env) {
       algorithms: ["RS256"],
       requiredClaims: ["exp", "sub"],
     });
-    return payload.type === "app" &&
+    return (
+      payload.type === "app" &&
       typeof payload.sub === "string" &&
-      payload.sub
-      ? payload.sub
-      : null;
+      payload.sub.length > 0
+    );
   } catch (error) {
     // Authentication failures and JWKS outages both fail closed.
     if (
@@ -41,6 +41,6 @@ export async function accessSubject(request, env) {
       error instanceof TypeError
     )
       throw error;
-    return null;
+    return false;
   }
 }

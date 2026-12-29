@@ -11,19 +11,11 @@ function setup() {
     ...config,
     PANEL_TITLE: "Local",
     ADMIN_TOKEN: "t".repeat(48),
-    SESSION_SECRET: "s".repeat(48),
-    DASHBOARD_PASSWORD: "p".repeat(48),
-    LOGIN_LIMIT: { limit: mock.fn(async () => ({ success: true })) },
     ASSETS: { fetch: mock.fn(async () => new Response("static")) },
     TOPIC: { fetch: mock.fn(async () => Response.json({ devices: [] })) },
   };
   function send(path, jwt, cookie = "") {
-    const body =
-      path === "/api/login"
-        ? { password: env.DASHBOARD_PASSWORD }
-        : path.startsWith("/api/admin/")
-          ? {}
-          : null;
+    const body = path.startsWith("/api/admin/") ? {} : null;
     return worker.fetch(
       new Request(origin + path, {
         method: body ? "POST" : "GET",
@@ -47,8 +39,7 @@ test("Access • página, recursos e API exigem a asserção antes de qualquer o
     "/",
     "/index.html",
     "/assets/app.js",
-    "/api/session",
-    "/api/login",
+    "/api/config",
     "/api/admin/list",
   ]) {
     for (const jwt of [undefined, "invalid", await issue({ aud: ["other"] })]) {
@@ -59,18 +50,17 @@ test("Access • página, recursos e API exigem a asserção antes de qualquer o
       assert.ok(!(await response.text()).includes(assertion));
     }
   }
-  for (const fn of [env.LOGIN_LIMIT.limit, env.ASSETS.fetch, env.TOPIC.fetch])
+  for (const fn of [env.ASSETS.fetch, env.TOPIC.fetch])
     assert.equal(fn.mock.callCount(), 0);
 });
-test("Access • serve os arquivos e a sessão com assinatura válida e reutiliza o JWKS", async () => {
+test("Access • serve os arquivos e a configuração com assinatura válida e reutiliza o JWKS", async () => {
   const { send } = setup();
   const previous = jwks.mock.callCount();
   for (const path of ["/", "/assets/app.js"]) {
     assert.equal(await (await send(path, assertion)).text(), "static");
   }
-  assert.deepEqual(await (await send("/api/session", assertion)).json(), {
+  assert.deepEqual(await (await send("/api/config", assertion)).json(), {
     title: "Local",
-    authenticated: false,
   });
   assert.ok(jwks.mock.callCount() - previous <= 1);
 });
@@ -91,7 +81,7 @@ test("Access • rejeita assinatura, emissor, audiência, validade, tipo e ident
   ])
     refused.push(await issue(patch));
   for (const token of refused)
-    assert.equal((await send("/api/session", token)).status, 403);
+    assert.equal((await send("/api/config", token)).status, 403);
 });
 test("Access • configuração ausente ou inválida e falha do serviço de chaves bloqueiam a entrada", async () => {
   const { env, send } = setup();
@@ -109,27 +99,23 @@ test("Access • configuração ausente ou inválida e falha do serviço de chav
   assert.equal((await send("/", assertion)).status, 503);
   assert.equal(env.ASSETS.fetch.mock.callCount(), 0);
 });
-test("Access • sessão local permanece vinculada ao titular mesmo após renovar o JWT", async () => {
+test("Access • valida cada operação, aceita a renovação e ignora cookies antigos", async () => {
   const { send, env } = setup();
-  const login = await send("/api/login", assertion);
-  assert.equal(login.status, 200);
-  const cookie = login.headers.get("set-cookie").split(";")[0];
-  assert.equal((await send("/api/admin/list", undefined, cookie)).status, 403);
-  assert.equal(
-    (await send("/api/admin/list", await issue({ sub: "other" }), cookie))
-      .status,
-    401,
-  );
-  assert.equal(
-    (await send("/api/admin/list", await issue({ exp: 0 }), cookie)).status,
-    403,
-  );
-  assert.equal(
-    (await send("/api/admin/list", await issue({ jti: "renewed" }), cookie))
-      .status,
-    200,
-  );
-  assert.equal(env.TOPIC.fetch.mock.callCount(), 1);
+  const cookie = "__Host-dashboard=obsolete";
+  for (const invalid of [
+    undefined,
+    await issue({ exp: 0 }),
+    await issue({ aud: ["other"] }),
+  ]) {
+    assert.equal((await send("/api/admin/list", invalid, cookie)).status, 403);
+  }
+  assert.equal(env.TOPIC.fetch.mock.callCount(), 0);
+  for (const jwt of [assertion, await issue({ jti: "renewed" })]) {
+    const response = await send("/api/admin/list", jwt, cookie);
+    assert.equal(response.status, 200);
+    assert.ok(!response.headers.has("set-cookie"));
+  }
+  assert.equal(env.TOPIC.fetch.mock.callCount(), 2);
   const [request] = env.TOPIC.fetch.mock.calls[0].arguments;
   for (const key of [header, "cookie", "Cf-Access-Authenticated-User-Email"])
     assert.ok(!request.headers.has(key));
