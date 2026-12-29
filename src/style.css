@@ -1,0 +1,243 @@
+@font-face {
+  font-family: "Inter Variable";
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")
+    format("woff2");
+}
+body {
+  margin: 0;
+}
+.nt {
+  font:
+    14px/1.5 "Inter Variable",
+    sans-serif;
+  color: #142340;
+  background: #f5f7fb;
+  min-height: 100dvh;
+  --blue: #2456dc;
+  --line: #dce2ed;
+}
+.nt * {
+  box-sizing: border-box;
+}
+.nt header {
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.nt .bar,
+.nt main {
+  width: min(1120px, 92%);
+  margin: auto;
+}
+.nt .bar,
+.nt .identity,
+.nt .actions,
+.nt .bar > strong,
+.nt h2,
+.nt small,
+.nt button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.nt .bar,
+.nt .actions {
+  justify-content: space-between;
+}
+.nt .bar {
+  height: 74px;
+}
+.nt .bar > strong {
+  font-size: 20px;
+  letter-spacing: -0.7px;
+}
+.nt .logo,
+.nt .signal {
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  width: 38px;
+  height: 38px;
+  background: var(--blue);
+  color: white;
+}
+.nt .signal {
+  background: #e8efff;
+  color: var(--blue);
+  width: 64px;
+  height: 64px;
+  margin-bottom: 28px;
+  border-radius: 18px;
+}
+.nt .login {
+  display: grid;
+  grid-template-columns: minmax(0, 430px);
+  justify-content: center;
+  align-items: start;
+  gap: 32px;
+  padding: 42px 0;
+}
+.nt .login form {
+  padding: 38px;
+  display: grid;
+  gap: 18px;
+  box-shadow: 0 12px 40px #1935650a;
+}
+.nt .login h1,
+.nt .login p,
+.nt .login .signal {
+  margin: 0;
+}
+.nt .login h1 {
+  font-size: 27px;
+  margin-bottom: -10px;
+}
+.nt .login form button {
+  margin-top: 8px;
+}
+.nt h1,
+.nt h2,
+.nt p {
+  margin: 0;
+}
+.nt h1 {
+  font-size: 32px;
+  line-height: 1.26;
+  letter-spacing: -1.1px;
+  font-weight: 680;
+}
+.nt p,
+.nt small,
+.nt .account {
+  color: #536580;
+}
+.nt p {
+  margin: 7px 0 25px;
+  font-size: 15px;
+}
+.nt small {
+  font-size: 13px;
+}
+.nt form {
+  min-width: 0;
+  background: white;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  animation: nt-show 0.26s ease-out;
+}
+.nt h2 {
+  padding: 21px 26px;
+  border-bottom: 1px solid var(--line);
+  font-size: 18px;
+  letter-spacing: -0.4px;
+  font-weight: 640;
+}
+.nt h2 svg {
+  color: var(--blue);
+  width: 20px;
+  flex-shrink: 0;
+}
+.nt fieldset {
+  border: 0;
+  margin: 0;
+  padding: 24px 26px 26px;
+  display: grid;
+  gap: 21px;
+  min-width: 0;
+}
+.nt .row {
+  display: flex;
+  gap: 16px;
+}
+.nt label {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+  color: #2d3d59;
+  font-weight: 570;
+  font-size: 13px;
+}
+.nt input,
+.nt select,
+.nt textarea,
+.nt button {
+  border: 1px solid #cdd6e4;
+  border-radius: 8px;
+  padding: 11px 12px;
+  min-height: 44px;
+  color: #172541;
+  background: white;
+  font:
+    400 14px/1.45 "Inter Variable",
+    sans-serif;
+  min-width: 0;
+  width: 100%;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.nt textarea {
+  resize: vertical;
+}
+.nt input::placeholder {
+  color: #64748b;
+}
+.nt :focus-visible {
+  outline: 3px solid #92b3ff;
+  outline-offset: 2px;
+}
+.nt button {
+  background: var(--blue);
+  color: white;
+  cursor: pointer;
+  justify-content: center;
+  border-color: transparent;
+  font-weight: 600;
+  padding-inline: 16px;
+}
+.nt button:hover {
+  background: #153ead;
+}
+.nt button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.nt .actions {
+  flex-wrap: wrap;
+}
+.nt .actions button,
+.nt .quiet {
+  width: auto;
+}
+.nt .quiet {
+  background: none;
+  color: #40506a;
+  padding-inline: 8px;
+}
+.nt .quiet:hover {
+  background: #eef2fa;
+}
+.nt .danger {
+  color: #b7293b;
+}
+.nt [role="alert"],
+.nt [role="status"] {
+  background: #e6f7ee;
+  color: #126242;
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  animation: nt-show 0.2s ease-out;
+}
+.nt [role="alert"] {
+  color: #a72434;
+  background: #ffeff1;
+}
+@keyframes nt-show {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
