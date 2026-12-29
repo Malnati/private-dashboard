@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="docs/operacao.md"><img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare-Workers-ef6c00?logo=cloudflare&amp;logoColor=white"></a>
+  <a href="docs/operacao.md#cloudflare-zero-trust"><img alt="Cloudflare Access" src="https://img.shields.io/badge/Cloudflare-Access-2563eb?logo=cloudflare&amp;logoColor=white"></a>
   <a href="src/Console.tsx"><img alt="React com TypeScript" src="https://img.shields.io/badge/React-TypeScript-2456dc?logo=react&amp;logoColor=white"></a>
   <a href="tests"><img alt="Testes com Node e Chromium" src="https://img.shields.io/badge/Testes-Node%20%2B%20Chromium-13775a"></a>
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/Licen%C3%A7a-MIT-475569"></a>
@@ -16,6 +17,8 @@
 </p>
 
 [![Visão geral dos tópicos e aparelhos com dados fictícios](docs/imagens/visao-geral.png)](docs/imagens/visao-geral.png)
+
+O [Cloudflare Access](docs/operacao.md#cloudflare-zero-trust) protege todo o domínio. Entre com a identidade autorizada e depois use a senha do painel. A sessão do Access dura 24 horas e a sessão administrativa dura 30 minutos.
 
 ## O que o administrador pode fazer
 
@@ -38,7 +41,7 @@ npm run build --silent
 CHROMIUM=/usr/bin/chromium npm run test:ui --silent
 ```
 
-Os testes unitários simulam o provedor e o limitador de login. Os testes de interface usam Chromium com respostas locais. As imagens de exemplo são geradas com dados fictícios. Nenhuma credencial da Cloudflare é necessária para testar.
+Os testes usam tokens assinados com chaves temporárias e simulam o serviço de chaves do Access, o provedor e o limitador de login. Os testes de interface usam Chromium com respostas locais. As imagens de exemplo são geradas com dados fictícios. Nenhuma credencial da Cloudflare é necessária para testar.
 
 ## Personalização
 

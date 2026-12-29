@@ -10,8 +10,16 @@
   "routes": [
     { "pattern": "private-dashboard.aneety.com", "custom_domain": true },
   ],
-  "vars": { "PANEL_TITLE": "Painel administrativo" },
-  "assets": { "directory": "./dist", "run_worker_first": ["/api/*"] },
+  "vars": {
+    "PANEL_TITLE": "Painel administrativo",
+    "ACCESS_TEAM_DOMAIN": "malnati-access.cloudflareaccess.com",
+    "ACCESS_AUD": "5db0fe7584486e044f66520e5fcba5db8dcd0b47850247c229e0768e46cd14ee",
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+  },
   "services": [{ "binding": "TOPIC", "service": "private-topic" }],
   "ratelimits": [
     {

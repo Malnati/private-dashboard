@@ -46,7 +46,11 @@ if (operation === "test" || operation === "ui") {
       "--test-reporter=./tests/summary.js",
       ...(operation === "ui"
         ? ["tests/panel.test.js"]
-        : ["tests/worker.test.js", "tests/binding.test.js"]),
+        : [
+            "tests/access.test.js",
+            "tests/worker.test.js",
+            "tests/binding.test.js",
+          ]),
     ],
     "Confira a instalação do Node e o caminho CHROMIUM.",
     true,

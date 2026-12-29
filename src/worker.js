@@ -1,3 +1,4 @@
+import { accessSubject } from "./access.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Buffer } from "node:buffer";
 
@@ -10,12 +11,12 @@ const equal = (a, b) => {
     right = Buffer.from(b);
   return left.length === right.length && timingSafeEqual(left, right);
 };
-function sign(expires, env) {
+function sign(expires, env, subject) {
   return createHmac("sha256", env.SESSION_SECRET)
-    .update(env.DASHBOARD_PASSWORD + "." + expires)
+    .update(JSON.stringify([env.DASHBOARD_PASSWORD, subject, String(expires)]))
     .digest("base64url");
 }
-function authenticated(request, env) {
+function authenticated(request, env, subject) {
   const cookie = request.headers
     .get("Cookie")
     ?.split(/;\s*/)
@@ -28,7 +29,7 @@ function authenticated(request, env) {
     extra === undefined &&
     /^\d+$/.test(expires) &&
     Number(expires) > now() &&
-    equal(signature, sign(expires, env))
+    equal(signature, sign(expires, env, subject))
   );
 }
 function reply(data, status = 200, cookie) {
@@ -192,14 +193,18 @@ async function admin(action, data, env) {
   }
 }
 
-async function handle(request, env) {
+async function handle(request, env, subject) {
   const url = new URL(request.url);
-  if (url.search || !url.pathname.startsWith("/api/")) return failure(404);
+  if (!url.pathname.startsWith("/api/")) {
+    if (!["GET", "HEAD"].includes(request.method)) return failure(405);
+    return env.ASSETS.fetch(request);
+  }
+  if (url.search) return failure(404);
   const path = url.pathname.slice(5);
   if (path === "session" && request.method === "GET")
     return reply({
       title: env.PANEL_TITLE || "Painel administrativo",
-      authenticated: authenticated(request, env),
+      authenticated: authenticated(request, env, subject),
     });
   if (request.method !== "POST") return failure(405);
   if (request.headers.get("Origin") !== url.origin) return failure(403);
@@ -218,7 +223,7 @@ async function handle(request, env) {
   if (path === "login") {
     const key = request.headers.get("CF-Connecting-IP") || "local";
     if (!(await env.LOGIN_LIMIT.limit({ key })).success) return failure(429);
-  } else if (!authenticated(request, env)) return failure(401);
+  } else if (!authenticated(request, env, subject)) return failure(401);
   if (
     request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !==
     "application/json"
@@ -248,14 +253,27 @@ async function handle(request, env) {
     )
       return failure(401);
     const expires = now() + lifetime;
-    return reply({ ok: true }, 200, expires + "." + sign(expires, env));
+    return reply(
+      { ok: true },
+      200,
+      expires + "." + sign(expires, env, subject),
+    );
   }
   return admin(action, data, env);
 }
 export default {
   async fetch(request, env) {
     try {
-      return await handle(request, env);
+      const subject = await accessSubject(request, env);
+      if (!subject)
+        return reply(
+          {
+            error:
+              "Acesso recusado. Reabra o painel e autentique-se no Cloudflare Access.",
+          },
+          403,
+        );
+      return await handle(request, env, subject);
     } catch {
       return failure(503);
     }
