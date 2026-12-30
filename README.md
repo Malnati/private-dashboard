@@ -75,7 +75,10 @@ A interface foi adaptada do [painel administrativo de Notifications](https://git
 
 ## Comunidade
 
-Consulte o [guia de suporte](SUPPORT.md) para tirar dúvidas ou [relate uma barreira de acessibilidade](ACCESSIBILITY.md).
+Conheça a comunidade na [mensagem de boas-vindas](https://github.com/Malnati/private-dashboard/discussions/17). Use o [GitHub Discussions](https://github.com/Malnati/private-dashboard/discussions) para [tirar dúvidas](https://github.com/Malnati/private-dashboard/discussions/categories/q-a) ou [debater ideias](https://github.com/Malnati/private-dashboard/discussions/categories/ideas).
+
+Consulte o [guia de suporte](SUPPORT.md) e a [declaração de acessibilidade](ACCESSIBILITY.md). Se uma barreira dificultar uma tarefa, [relate o problema](https://github.com/Malnati/private-dashboard/issues/new?template=acessibilidade.yml).
+
 Para propor mudanças, leia [como contribuir](CONTRIBUTING.md) e o [código de conduta](CODE_OF_CONDUCT.md).
 
 **Suspeita de vulnerabilidade?** Siga a [política de segurança](SECURITY.md) antes de abrir uma issue.
