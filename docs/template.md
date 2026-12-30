@@ -58,6 +58,10 @@ Em uma janela privativa, confirme que a raiz e `/api/config` exigem identificaç
 
 ## Atualizar a Aneety
 
-A [configuração da Aneety](../wrangler.aneety.jsonc) conserva nome, domínio, Access, serviço `private-topic`, registro `PROVIDERS`, migração e endereços existentes. Antes de integrar a mudança, altere eventuais automações do painel para `npm run deploy:aneety`. O comando sem sufixo usa o template. Em Workers Builds, confira também o arquivo de configuração e o nome do Worker.
+A [configuração da Aneety](../wrangler.aneety.jsonc) conserva nome, domínio, Access, serviço `private-topic`, registro `PROVIDERS`, migração e endereços existentes.
+
+O Workers Builds publica `private-dashboard` a partir da raiz da branch `main`, com `NODE_VERSION=24`. O comando de build é `npm test && npm run build`. Ele testa o Worker, verifica os tipos e gera `dist` antes de executar `npx wrangler deploy --config wrangler.aneety.jsonc --keep-vars`. O arquivo padrão `wrangler.jsonc` pertence ao template.
+
+Após o push, confira em **Workers & Pages → private-dashboard → Builds** se o último build corresponde ao commit da `main` e terminou com sucesso. Um deploy local atualiza **Deployments** e mantém o histórico de **Builds**.
 
 Execute `npm run deploy:aneety -- --dry-run` antes de publicar. Preserve a conta e os secrets existentes. As cópias do template evoluem separadamente. Revise alterações de código e configuração antes de incorporar atualizações.
