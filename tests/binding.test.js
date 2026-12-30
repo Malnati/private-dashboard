@@ -3,16 +3,16 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { readFileSync } from "node:fs";
-import ts from "typescript";
+import { parse } from "jsonc-parser";
 import { build } from "esbuild";
 import { assertion, certs, config, header } from "./access-fixture.js";
 for (const file of ["wrangler.jsonc", "wrangler.aneety.jsonc"]) {
   test("deploy • protege todos os arquivos e o registro em " + file, () => {
-    const { config: deployment, error } = ts.parseConfigFileTextToJson(
-      file,
-      readFileSync(file, "utf8"),
-    );
-    assert.ok(!error);
+    const errors = [];
+    const deployment = parse(readFileSync(file, "utf8"), errors, {
+      allowTrailingComma: true,
+    });
+    assert.deepEqual(errors, []);
     assert.equal(deployment.assets.run_worker_first, true);
     assert.equal(deployment.assets.binding, "ASSETS");
     assert.equal(deployment.workers_dev, false);
