@@ -72,3 +72,10 @@ Os testes usam tokens assinados com chaves temporárias e simulam o serviço de 
 Defina o título em `PANEL_TITLE` e ajuste as cores em [style.css](src/style.css). O painel usa uma identificação neutra e fontes hospedadas localmente. Consulte o [guia de operação](docs/operacao.md) para configurar os secrets e publicar.
 
 A interface foi adaptada do [painel administrativo de Notifications](https://github.com/Malnati/notifications/tree/4f34e8b49a04cd143d287208fdfd9dc446582177/src/frontend). O repositório contém apenas o painel, seu Worker e os arquivos necessários para operação e testes.
+
+## Comunidade
+
+Consulte o [guia de suporte](SUPPORT.md) para tirar dúvidas ou [relate uma barreira de acessibilidade](ACCESSIBILITY.md).
+Para propor mudanças, leia [como contribuir](CONTRIBUTING.md) e o [código de conduta](CODE_OF_CONDUCT.md).
+
+**Suspeita de vulnerabilidade?** Siga a [política de segurança](SECURITY.md) antes de abrir uma issue.
