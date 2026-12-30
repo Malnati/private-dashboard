@@ -1,4 +1,4 @@
-import { primary, parseProvider } from "./providers.js";
+import { primaryProvider, parseProvider } from "./providers.js";
 import { hasAccess } from "./access.js";
 import { Buffer } from "node:buffer";
 
@@ -159,6 +159,7 @@ export async function admin(action, data, { server, token, binding }) {
 
 async function handle(request, env) {
   const url = new URL(request.url);
+  const primary = primaryProvider(env, url.origin);
   if (!url.pathname.startsWith("/api/")) {
     if (!["GET", "HEAD"].includes(request.method)) return failure(405);
     return env.ASSETS.fetch(request);
@@ -239,7 +240,7 @@ async function handle(request, env) {
     return registry().run(scoped[1], action, data, expected);
   }
   return admin(action, data, {
-    server: "https://private-topic",
+    server: primary.server,
     token: env.ADMIN_TOKEN,
     binding: env.TOPIC,
   });

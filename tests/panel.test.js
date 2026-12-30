@@ -2,7 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { resolve } from "node:path";
-import { primary } from "../src/providers.js";
+import { primaryProvider } from "../src/providers.js";
 import { existsSync } from "node:fs";
 let browser;
 before(async () => {
@@ -12,6 +12,14 @@ before(async () => {
 });
 after(async () => browser?.close());
 const origin = "https://panel.test";
+const primary = primaryProvider(
+  {
+    PROVIDER_NAME: "Portal Central",
+    TOPIC_ORIGIN: "https://mensagens.central.test",
+    READER_ORIGIN: "https://leitor.central.test",
+  },
+  origin,
+);
 const initial = {
   name: "private",
   ttlSeconds: 86400,
@@ -545,7 +553,7 @@ test("a indisponibilidade de um provedor preserva as outras caixas e os QR Codes
   state.fail["second/topics/list"] = 502;
   await open();
   await page.getByRole("alert").filter({ hasText: "Equipe" }).waitFor();
-  await page.getByText("Provedor · Private Topic").waitFor();
+  await page.getByText("Provedor · Portal Central").waitFor();
   assert.equal(await page.locator(".listing article").count(), 1);
   await click(page, "Provedores");
   assert.equal(await page.locator('.provider-card svg[role="img"]').count(), 2);
@@ -571,8 +579,8 @@ test("editar atualiza prévia, link, QR Code e tópicos, sem expor a chave", asy
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await open();
   await click(page, "Provedores");
-  assert.equal(await by(page, "Editar Private Topic").count(), 0);
-  assert.equal(await by(page, "Excluir Private Topic").count(), 0);
+  assert.equal(await by(page, "Editar Portal Central").count(), 0);
+  assert.equal(await by(page, "Excluir Portal Central").count(), 0);
   const card = page
     .locator(".provider-card")
     .filter({ hasText: external.name });

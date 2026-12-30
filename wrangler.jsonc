@@ -1,28 +1,47 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "private-dashboard",
+  "name": "private-topic-dashboard",
   "main": "src/main.js",
   "durable_objects": {
-    "bindings": [{ "name": "PROVIDERS", "class_name": "ProviderRegistry" }]
+    "bindings": [
+      {
+        "name": "PROVIDERS",
+        "class_name": "ProviderRegistry"
+      }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ProviderRegistry"] }],
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "ProviderRegistry"
+      ]
+    }
+  ],
   "compatibility_date": "2026-09-01",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "workers_dev": false,
   "preview_urls": false,
   "keep_vars": true,
-  "routes": [
-    { "pattern": "private-dashboard.aneety.com", "custom_domain": true },
-  ],
   "vars": {
+    "PROVIDER_NAME": "Private Topic",
+    "TOPIC_ORIGIN": "https://api.example.com",
+    "READER_ORIGIN": "https://reader.example.com",
     "PANEL_TITLE": "Painel administrativo",
-    "ACCESS_TEAM_DOMAIN": "malnati-access.cloudflareaccess.com",
-    "ACCESS_AUD": "5db0fe7584486e044f66520e5fcba5db8dcd0b47850247c229e0768e46cd14ee",
+    "ACCESS_TEAM_DOMAIN": "your-team.cloudflareaccess.com",
+    "ACCESS_AUD": "replace-with-your-access-application-aud"
   },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": true,
+    "run_worker_first": true
   },
-  "services": [{ "binding": "TOPIC", "service": "private-topic" }],
+  "services": [
+    {
+      "binding": "TOPIC",
+      "service": "private-topic-api"
+    }
+  ]
 }

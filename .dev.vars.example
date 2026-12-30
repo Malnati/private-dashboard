@@ -1,0 +1,2 @@
+# Same administrative secret as the Worker bound to TOPIC.
+ADMIN_TOKEN=
