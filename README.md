@@ -12,6 +12,8 @@
 
 ## Instalar na sua conta
 
+Também disponível como [imagem Docker opcional com GHCR](docs/docker.md).
+
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Malnati/private-dashboard)
 
 [Configure o Access e o provedor](docs/template.md) antes de publicar. O botão pressupõe que a API `private-topic-api` exista na mesma conta. Para a instalação atual, use os [comandos da Aneety](docs/template.md#atualizar-a-aneety).
