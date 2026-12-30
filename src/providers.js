@@ -1,9 +1,18 @@
-export const primary = {
-  id: "default",
-  name: "Private Topic",
-  server: "https://private-topic.aneety.com",
-  pwa: "https://private-subscriber.aneety.com",
-};
+// Keep the public provider description separate from the administrative token.
+export function primaryProvider(env, panel) {
+  const provider = parseProvider(
+    {
+      name: env.PROVIDER_NAME,
+      server: env.TOPIC_ORIGIN,
+      pwa: env.READER_ORIGIN,
+    },
+    panel,
+    true,
+  );
+  if (!provider) throw new Error("Confira as variáveis do provedor padrão.");
+  const { name, server, pwa } = provider;
+  return { id: "default", name, server, pwa };
+}
 
 // Accept HTTPS DNS origins only. Construct API paths on the Worker.
 export function providerOrigin(value) {

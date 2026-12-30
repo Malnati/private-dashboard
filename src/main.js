@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { admin, failure, reply } from "./worker.js";
-import { primary, matchesReader } from "./providers.js";
+import { primaryProvider, matchesReader } from "./providers.js";
 export { default } from "./worker.js";
 
 const stale = () =>
@@ -70,6 +70,7 @@ export class ProviderRegistry extends DurableObject {
       return failure(400);
 
     // Check again after the network requests, without yielding before the write.
+    const primary = primaryProvider(this.env);
     const conflict = () => {
       if (
         [primary, ...this.list()].some(

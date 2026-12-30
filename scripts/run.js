@@ -1,6 +1,18 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
-const operation = process.argv[2];
+const [operation, ...options] = process.argv.slice(2);
+const dryRun = options.includes("--dry-run");
+const aneety = options.includes("--aneety");
+if (
+  options.some(
+    (arg) => operation !== "deploy" || !["--dry-run", "--aneety"].includes(arg),
+  )
+) {
+  console.error(
+    "ERRO — Opção inválida. Use npm run deploy ou npm run deploy:aneety com -- --dry-run para simular.",
+  );
+  process.exit(1);
+}
 const binary = (name) => resolve("node_modules/.bin", name);
 function run(file, args, help, report = false) {
   const env = { ...process.env, WRANGLER_SEND_METRICS: "false" };
@@ -54,13 +66,21 @@ if (operation === "test" || operation === "ui") {
   if (operation === "deploy")
     run(
       binary("wrangler"),
-      ["deploy", "--keep-vars"],
+      [
+        "deploy",
+        "--keep-vars",
+        "--config",
+        aneety ? "wrangler.aneety.jsonc" : "wrangler.jsonc",
+        ...(dryRun ? ["--dry-run"] : []),
+      ],
       "Confira a conta e as permissões do Wrangler antes de repetir o deploy.",
     );
   console.log(
     operation === "build"
       ? "OK — Interface compilada. Execute npm run test:ui antes de publicar."
-      : "OK — Painel publicado. Confira a entrada e a lista de tópicos no domínio configurado.",
+      : dryRun
+        ? "OK — Simulação concluída. Confira os bindings e o domínio antes de publicar."
+        : "OK — Painel publicado. Confira a entrada e a lista de tópicos no domínio configurado.",
   );
 } else {
   console.error(

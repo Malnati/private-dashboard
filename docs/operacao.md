@@ -2,6 +2,8 @@
 
 # Implantação e segurança
 
+[Instale o template](template.md) para outra plataforma. Os nomes, o domínio e a duração de sessão descritos a seguir são os da Aneety.
+
 ```mermaid
 flowchart LR
   A["Navegador"] -->|"HTTPS"| Z["Cloudflare Access"]
@@ -32,7 +34,7 @@ Em **Zero Trust → Access → Applications**, mantenha a aplicação **Self-hos
 
 O Worker processa todas as requisições antes de entregar HTML, recursos estáticos ou API. [A verificação](../src/access.js) usa as chaves públicas da equipe em `/cdn-cgi/access/certs` para conferir a assinatura RS256 de `Cf-Access-Jwt-Assertion`, o emissor, a audiência da aplicação, a validade e a identidade. O Access é o único mecanismo de autenticação do operador. O botão **Sair** abre `/cdn-cgi/access/logout` para encerrar a sessão. O painel nunca devolve as chaves salvas ao navegador.
 
-Ao recriar a aplicação ou trocar de equipe, atualize os dois identificadores públicos em [wrangler.jsonc](../wrangler.jsonc) e publique novamente. Mudanças na lista de e-mails são feitas apenas na política do Access. Preserve `assets.run_worker_first: true` e o binding `ASSETS` para manter os arquivos sob a mesma proteção da API.
+Ao recriar a aplicação ou trocar de equipe, atualize os dois identificadores públicos em [wrangler.aneety.jsonc](../wrangler.aneety.jsonc) e publique novamente. Mudanças na lista de e-mails são feitas apenas na política do Access. Preserve `assets.run_worker_first: true` e o binding `ASSETS` para manter os arquivos sob a mesma proteção da API.
 
 ## Configuração
 
@@ -40,6 +42,8 @@ Ao recriar a aplicação ou trocar de equipe, atualize os dois identificadores p
 | --- | --- | --- |
 | `ACCESS_TEAM_DOMAIN` | Variável do painel | Domínio da equipe do Access, sem protocolo ou caminho. |
 | `ACCESS_AUD` | Variável do painel | **Application Audience (AUD) Tag** da aplicação, disponível no Zero Trust. |
+| `PROVIDER_NAME` | Variável do painel | Identificação pública do provedor padrão. |
+| `TOPIC_ORIGIN` e `READER_ORIGIN` | Variáveis do painel | Origens da API e do leitor para links e QR Codes. |
 | `PANEL_TITLE` | Variável do painel | Título da interface e da aba do navegador. |
 | `ADMIN_TOKEN` | Secret em ambos os Workers | Mesmo valor nos dois serviços. Autoriza somente as operações administrativas. |
 | `PUBLISHERS` | Secret do provedor | Lista JSON de credenciais com `id` e `token`. A identidade inicial desta instalação é `principal`. |
@@ -54,13 +58,14 @@ Ao trocar `ADMIN_TOKEN`, atualize os dois Workers na mesma janela de manutençã
 
 ## Validar e publicar
 
-Confira [wrangler.jsonc](../wrangler.jsonc), a conta selecionada, o domínio e o serviço de destino. Use Node.js 22.19 ou superior, um navegador Chromium local e autenticação do Wrangler. O processo de deploy preserva os secrets existentes e publica somente o painel.
+Confira [wrangler.aneety.jsonc](../wrangler.aneety.jsonc), a conta selecionada, o domínio e o serviço de destino. Use Node.js 22.19 ou superior, um navegador Chromium local e autenticação do Wrangler. O processo de deploy preserva os secrets existentes e publica somente o painel.
 
 ```bash
 npm ci --silent
 npm test --silent
 CHROMIUM=/usr/bin/chromium npm run test:ui --silent
-npm run deploy --silent
+npm run deploy:aneety --silent -- --dry-run
+npm run deploy:aneety --silent
 ```
 
 Para recriar as capturas com dados simulados, execute `CAPTURE_DOCS=1 npm run test:ui --silent`. Os testes locais usam uma chave temporária, um serviço de chaves simulado e o runtime Miniflare. Não crie exceções de acesso para testes.

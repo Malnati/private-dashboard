@@ -2,7 +2,7 @@
 
 # Administrar a caixa
 
-1. Abra [private-dashboard.aneety.com](https://private-dashboard.aneety.com). Se o Cloudflare Access pedir identificação, entre com o e-mail autorizado e conclua a verificação. A sessão do Access dura até 24 horas.
+1. Abra o endereço do seu painel. Na Aneety, use [private-dashboard.aneety.com](https://private-dashboard.aneety.com). Se o Cloudflare Access pedir identificação, entre com o e-mail autorizado e conclua a verificação. A duração da sessão depende da política do Access. Na Aneety, é de até 24 horas.
 2. A visão geral abre diretamente com os tópicos e aparelhos. Se o acesso expirar, recarregue a página e conclua a identificação no Access. Confira a lista antes de repetir qualquer alteração interrompida.
 3. Selecione **Sair** para encerrar a sessão do Cloudflare Access. Se a saída falhar, limpe os cookies do site antes de deixar o aparelho.
 
@@ -10,7 +10,7 @@
 
 ![Lista de provedores com links e QR Codes de configuração](imagens/provedores.png)
 
-O **Private Topic** já vem configurado. Para adicionar outro servidor, tenha em mãos os dois domínios HTTPS e a chave administrativa exclusiva do servidor.
+O provedor padrão já vem configurado. Para adicionar outro servidor, tenha em mãos os dois domínios HTTPS e a chave administrativa exclusiva do servidor.
 
 1. Abra **Provedores → Novo provedor**. Escolha um nome que identifique o servidor na lista de tópicos.
 2. Informe a URL do servidor e a URL do PWA compatível. Use apenas os domínios com HTTPS, sem caminhos ou parâmetros.
@@ -21,7 +21,7 @@ Se o link abrir no navegador e você usar o aplicativo instalado, faça a leitur
 
 ## Editar ou excluir um provedor
 
-Na tela **Provedores**, cada servidor cadastrado pelo painel tem as opções **Editar** e **Excluir**. O **Private Topic** com a marca **Padrão** é gerenciado pela Cloudflare e fica protegido.
+Na tela **Provedores**, cada servidor cadastrado pelo painel tem as opções **Editar** e **Excluir**. O provedor com a marca **Padrão** é gerenciado pela Cloudflare e fica protegido.
 
 ![Edição de um provedor e prévia do QR Code com endereços de exemplo](imagens/editar-provedor.png)
 

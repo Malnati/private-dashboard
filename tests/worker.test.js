@@ -153,6 +153,7 @@ for (const [action, body, status, reply] of cases) {
       assert.deepEqual(await r.json(), reply);
       assert.match(r.headers.get("cache-control"), /no-store/);
       const [req] = env.TOPIC.fetch.mock.calls[0].arguments;
+      assert.equal(new URL(req.url).origin, config.TOPIC_ORIGIN);
       assert.equal(new URL(req.url).pathname, "/admin/" + action);
       assert.equal(req.method, "POST");
       assert.equal(req.redirect, "manual");
@@ -243,5 +244,22 @@ test("respostas do provedor não podem expor campos confidenciais", async () => 
   ]) {
     env.TOPIC.fetch = () => Response.json(data);
     assert.equal((await request("admin/topics/list", {})).status, 502);
+  }
+});
+
+test("configuração inválida do provedor bloqueia o acesso sem enviar a chave", async () => {
+  for (const patch of [
+    { PROVIDER_NAME: " " },
+    { TOPIC_ORIGIN: undefined },
+    { TOPIC_ORIGIN: "http://api.example.org" },
+    { READER_ORIGIN: config.TOPIC_ORIGIN },
+    { READER_ORIGIN: origin },
+    { TOPIC_ORIGIN: "https://user@api.example.org" },
+    { READER_ORIGIN: "https://reader.example.org/path" },
+  ]) {
+    const { env, request } = setup();
+    Object.assign(env, patch);
+    assert.equal((await request("admin/list")).status, 503);
+    assert.equal(env.TOPIC.fetch.mock.callCount(), 0);
   }
 });

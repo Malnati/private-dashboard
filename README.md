@@ -10,6 +10,14 @@
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/Licen%C3%A7a-MIT-475569"></a>
 </p>
 
+## Instalar na sua conta
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Malnati/private-dashboard)
+
+[Configure o Access e o provedor](docs/template.md) antes de publicar. O botão pressupõe que a API `private-topic-api` exista na mesma conta. Para a instalação atual, use os [comandos da Aneety](docs/template.md#atualizar-a-aneety).
+
+## Instância da Aneety
+
 <p align="center">
   <a href="https://private-dashboard.aneety.com/">
     <img src="docs/imagens/qr-painel.svg" alt="QR Code do Private Dashboard"><br>

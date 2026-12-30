@@ -6,23 +6,50 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { build } from "esbuild";
 import { assertion, certs, config, header } from "./access-fixture.js";
-test("deploy • o Worker protege todos os arquivos, sem subdomínio ou prévias", () => {
-  const { config: deployment, error } = ts.parseConfigFileTextToJson(
-    "wrangler.jsonc",
-    readFileSync("wrangler.jsonc", "utf8"),
-  );
-  assert.ok(!error);
-  assert.equal(deployment.assets.run_worker_first, true);
-  assert.equal(deployment.assets.binding, "ASSETS");
-  assert.equal(deployment.ratelimits, undefined);
-  assert.equal(deployment.workers_dev, false);
-  assert.equal(deployment.preview_urls, false);
-  assert.match(
-    deployment.vars.ACCESS_TEAM_DOMAIN,
-    /^[a-z0-9-]+\.cloudflareaccess\.com$/,
-  );
-  assert.match(deployment.vars.ACCESS_AUD, /^[a-f0-9]{64}$/);
-});
+for (const file of ["wrangler.jsonc", "wrangler.aneety.jsonc"]) {
+  test("deploy • protege todos os arquivos e o registro em " + file, () => {
+    const { config: deployment, error } = ts.parseConfigFileTextToJson(
+      file,
+      readFileSync(file, "utf8"),
+    );
+    assert.ok(!error);
+    assert.equal(deployment.assets.run_worker_first, true);
+    assert.equal(deployment.assets.binding, "ASSETS");
+    assert.equal(deployment.workers_dev, false);
+    assert.equal(deployment.preview_urls, false);
+    assert.equal(deployment.vars.ADMIN_TOKEN, undefined);
+    assert.equal(deployment.services[0].binding, "TOPIC");
+    assert.equal(deployment.services[0].entrypoint, undefined);
+    assert.deepEqual(deployment.durable_objects.bindings, [
+      { name: "PROVIDERS", class_name: "ProviderRegistry" },
+    ]);
+    assert.deepEqual(deployment.migrations[0], {
+      tag: "v1",
+      new_sqlite_classes: ["ProviderRegistry"],
+    });
+    if (file === "wrangler.aneety.jsonc") {
+      assert.equal(deployment.name, "private-dashboard");
+      assert.equal(deployment.services[0].service, "private-topic");
+      assert.equal(
+        deployment.routes[0].pattern,
+        "private-dashboard.aneety.com",
+      );
+      assert.equal(
+        deployment.vars.TOPIC_ORIGIN,
+        "https://private-topic.aneety.com",
+      );
+      assert.equal(
+        deployment.vars.READER_ORIGIN,
+        "https://private-subscriber.aneety.com",
+      );
+      assert.match(
+        deployment.vars.ACCESS_TEAM_DOMAIN,
+        /^[a-z0-9-]+\.cloudflareaccess\.com$/,
+      );
+      assert.match(deployment.vars.ACCESS_AUD, /^[a-f0-9]{64}$/);
+    }
+  });
+}
 test("runtime Workers • encaminha pelo binding, filtra erros e impede redirecionamentos", async (t) => {
   const token = () => randomBytes(32).toString("hex");
   const bindings = {
@@ -176,7 +203,18 @@ test("runtime Workers • encaminha pelo binding, filtra erros e impede redireci
     ).json();
   const first = await listProviders();
   assert.equal(first.providers.length, 1);
-  assert.equal(first.providers[0].id, "default");
+  assert.deepEqual(first.providers[0], {
+    id: "default",
+    name: config.PROVIDER_NAME,
+    server: config.TOPIC_ORIGIN,
+    pwa: config.READER_ORIGIN,
+  });
+  for (const patch of [
+    { server: config.TOPIC_ORIGIN },
+    { pwa: config.READER_ORIGIN },
+  ]) {
+    assert.equal((await post("providers", { ...extra, ...patch })).status, 409);
+  }
   for (const patch of [
     { name: "" },
     { token: "short" },
@@ -293,7 +331,7 @@ test("runtime Workers • encaminha pelo binding, filtra erros e impede redireci
     assert.equal((await post(update, { ...fields, ...patch })).status, 400);
   }
   assert.equal(
-    (await post(update, { ...fields, name: "Private Topic" })).status,
+    (await post(update, { ...fields, name: config.PROVIDER_NAME })).status,
     409,
   );
   assert.equal(

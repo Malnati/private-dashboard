@@ -160,3 +160,5 @@ vite.config.ts.timestamp-*
 .wrangler/
 .dev.vars*
 *.secrets.json
+
+!.dev.vars.example

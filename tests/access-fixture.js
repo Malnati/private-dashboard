@@ -2,6 +2,9 @@ import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { randomBytes } from "node:crypto";
 
 export const config = {
+  PROVIDER_NAME: "Equipe central",
+  TOPIC_ORIGIN: "https://api.central.test",
+  READER_ORIGIN: "https://reader.central.test",
   ACCESS_TEAM_DOMAIN: "example.cloudflareaccess.com",
   ACCESS_AUD: randomBytes(32).toString("hex"),
 };
